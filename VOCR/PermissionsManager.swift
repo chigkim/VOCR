@@ -123,8 +123,16 @@ final class PermissionsManager {
             .accessibility: accessibilityStatus(),
             .screenRecording: screenRecordingStatus(),
             .camera: cameraStatus(),
-            .voiceOver: voiceOverStatus(),
         ]
+    }
+
+    /// Checks on a background queue, because the Automation check can wait on VoiceOver indefinitely.
+    /// Calls `completion` on the main queue.
+    func checkVoiceOverStatus(completion: @escaping (PermissionStatus) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let status = self.voiceOverStatus()
+            DispatchQueue.main.async { completion(status) }
+        }
     }
 
     private func accessibilityStatus() -> PermissionStatus {
@@ -264,7 +272,7 @@ final class PermissionsManager {
             eventID: AEEventID(kAECountElements), askUserIfNeeded: askUserIfNeeded)
     }
 
-    static func voiceOverAutomation(askUserIfNeeded: Bool) -> OSStatus {
+    private static func voiceOverAutomation(askUserIfNeeded: Bool) -> OSStatus {
         automationPermission(
             for: "com.apple.VoiceOver", eventClass: fourCharCode("VOAS"),
             eventID: fourCharCode("outp"), askUserIfNeeded: askUserIfNeeded)

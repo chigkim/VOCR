@@ -25,7 +25,7 @@ final class PermissionsViewController: NSViewController {
         .notifications,
     ]
     private var statuses: [PermissionsManager.Permission: PermissionsManager.PermissionStatus] = [:]
-    private var notificationStatusRequest = 0
+    private var asyncStatusRequest = 0
     private var isPerformingAction = false {
         didSet {
             resetButton.isEnabled = !isPerformingAction
@@ -163,11 +163,15 @@ final class PermissionsViewController: NSViewController {
             setStatus(status, for: permission)
         }
 
-        notificationStatusRequest += 1
-        let request = notificationStatusRequest
+        asyncStatusRequest += 1
+        let request = asyncStatusRequest
         manager.checkNotificationStatus { [weak self] status in
-            guard let self, self.notificationStatusRequest == request else { return }
+            guard let self, self.asyncStatusRequest == request else { return }
             self.setStatus(status, for: .notifications)
+        }
+        manager.checkVoiceOverStatus { [weak self] status in
+            guard let self, self.asyncStatusRequest == request else { return }
+            self.setStatus(status, for: .voiceOver)
         }
     }
 

@@ -112,7 +112,8 @@ enum Accessibility {
     }
 
     static func speak(_ message: String) {
-        guard PermissionsManager.voiceOverAutomation(askUserIfNeeded: false) == noErr else {
+        // No Automation check here: it can wait on VoiceOver indefinitely, and this runs on the main thread.
+        guard isVoiceOverRunning() else {
             speakWithSynthesizer(message)
             return
         }
