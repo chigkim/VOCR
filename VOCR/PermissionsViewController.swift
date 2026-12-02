@@ -25,6 +25,7 @@ final class PermissionsViewController: NSViewController {
         .notifications,
     ]
     private var statuses: [PermissionsManager.Permission: PermissionsManager.PermissionStatus] = [:]
+    private var notificationStatusRequest = 0
 
     // Column IDs
     private enum ColumnID {
@@ -36,7 +37,6 @@ final class PermissionsViewController: NSViewController {
     override func loadView() {
         self.view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 280))
         setupUI()
-        refreshStatuses()
     }
 
     override func viewDidLayout() {
@@ -48,6 +48,9 @@ final class PermissionsViewController: NSViewController {
         super.viewDidAppear()
         self.view.window?.makeFirstResponder(tableView)
         refreshStatuses()
+        if tableView.selectedRow < 0 && !permissions.isEmpty {
+            tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -147,20 +150,42 @@ final class PermissionsViewController: NSViewController {
     }
 
     private func refreshStatuses() {
-        statuses = PermissionsManager.shared.checkAllStatuses()
-
-        // For notifications, we need to check asynchronously
-        PermissionsManager.shared.checkNotificationStatus { [weak self] status in
-            self?.statuses[.notifications] = status
-            self?.tableView.reloadData()
+        let manager = PermissionsManager.shared
+        for (permission, status) in manager.checkSynchronousStatuses() {
+            setStatus(status, for: permission)
         }
 
-        tableView.reloadData()
-
-        // Select first row if nothing is selected
-        if tableView.selectedRow < 0 && !permissions.isEmpty {
-            tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        notificationStatusRequest += 1
+        let request = notificationStatusRequest
+        manager.checkNotificationStatus { [weak self] status in
+            guard let self, self.notificationStatusRequest == request else { return }
+            self.setStatus(status, for: .notifications)
         }
+    }
+
+    private func setStatus(
+        _ status: PermissionsManager.PermissionStatus, for permission: PermissionsManager.Permission
+    ) {
+        guard statuses[permission] != status else { return }
+        statuses[permission] = status
+
+        let column = tableView.column(withIdentifier: ColumnID.action)
+        if let row = permissions.firstIndex(of: permission),
+            let button = tableView.view(atColumn: column, row: row, makeIfNecessary: false)
+                as? NSButton
+        {
+            configureActionButton(button, for: permission)
+        }
+    }
+
+    private func configureActionButton(
+        _ button: NSButton, for permission: PermissionsManager.Permission
+    ) {
+        let status = statuses[permission]
+        button.title = actionButtonTitle(for: permission)
+        button.isEnabled =
+            status != nil && status != .granted && status != .restricted
+            && status != .voiceOverOff
     }
 
     private func title(for permission: PermissionsManager.Permission) -> String {
@@ -211,7 +236,12 @@ final class PermissionsViewController: NSViewController {
     }
 
     private func actionButtonTitle(for permission: PermissionsManager.Permission) -> String {
-        let status = statuses[permission] ?? .notDetermined
+        guard let status = statuses[permission] else {
+            return NSLocalizedString(
+                "permission.status.checking",
+                value: "Checking…",
+                comment: "Status while permission is being checked")
+        }
 
         switch (permission, status) {
         case (.accessibility, .granted):
@@ -321,7 +351,7 @@ final class PermissionsViewController: NSViewController {
         guard row >= 0 && row < permissions.count else { return }
 
         let permission = permissions[row]
-        let status = statuses[permission] ?? .notDetermined
+        guard sender.isEnabled, let status = statuses[permission] else { return }
 
         switch permission {
         case .accessibility:
@@ -382,7 +412,6 @@ extension PermissionsViewController: NSTableViewDataSource, NSTableViewDelegate 
         guard row >= 0 && row < permissions.count else { return nil }
 
         let permission = permissions[row]
-        let status = statuses[permission] ?? .notDetermined
 
         switch columnID {
         case ColumnID.permission:
@@ -405,11 +434,9 @@ extension PermissionsViewController: NSTableViewDataSource, NSTableViewDelegate 
 
         case ColumnID.action:
             let button = NSButton(
-                title: actionButtonTitle(for: permission), target: self,
-                action: #selector(handleActionButton(_:)))
+                title: "", target: self, action: #selector(handleActionButton(_:)))
             button.bezelStyle = .rounded
-            button.isEnabled =
-                status != .granted && status != .restricted && status != .voiceOverOff
+            configureActionButton(button, for: permission)
             return button
 
         default:

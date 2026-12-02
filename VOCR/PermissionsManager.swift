@@ -124,27 +124,13 @@ final class PermissionsManager {
 
     // MARK: - Status Checking
 
-    func status(for permission: Permission) -> PermissionStatus {
-        switch permission {
-        case .accessibility:
-            return accessibilityStatus()
-        case .screenRecording:
-            return screenRecordingStatus()
-        case .camera:
-            return cameraStatus()
-        case .notifications:
-            return notificationsStatus()
-        case .voiceOver:
-            return voiceOverStatus()
-        }
-    }
-
-    func checkAllStatuses() -> [Permission: PermissionStatus] {
-        var statuses: [Permission: PermissionStatus] = [:]
-        for permission in Permission.allCases {
-            statuses[permission] = status(for: permission)
-        }
-        return statuses
+    func checkSynchronousStatuses() -> [Permission: PermissionStatus] {
+        [
+            .accessibility: accessibilityStatus(),
+            .screenRecording: screenRecordingStatus(),
+            .camera: cameraStatus(),
+            .voiceOver: voiceOverStatus(),
+        ]
     }
 
     private func accessibilityStatus() -> PermissionStatus {
@@ -171,14 +157,6 @@ final class PermissionsManager {
         @unknown default:
             return .notDetermined
         }
-    }
-
-    private func notificationsStatus() -> PermissionStatus {
-        // Notifications status must be checked asynchronously, but we'll do a synchronous
-        // approximation here. For proper async status, call getNotificationSettings directly.
-        // This is a simplified version that returns notDetermined initially.
-        // The actual status will be updated when the async method completes.
-        return .notDetermined
     }
 
     private func voiceOverStatus() -> PermissionStatus {

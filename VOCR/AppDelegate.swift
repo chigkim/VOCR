@@ -94,7 +94,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkAndShowPermissionsOnboarding() {
         // Delay slightly to allow app to fully launch
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            let statuses = PermissionsManager.shared.checkAllStatuses()
+            let statuses = PermissionsManager.shared.checkSynchronousStatuses()
             let hasMissing = PermissionsManager.Permission.allCases.contains { permission in
                 let status = statuses[permission]
                 return permission.isRequired && status != .granted && status != .voiceOverOff
