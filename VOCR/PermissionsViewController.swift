@@ -17,10 +17,11 @@ final class PermissionsViewController: NSViewController {
     private let resetButton = NSButton()
 
     // Data
+    // Screen Recording first, because VOCR must restart before it takes effect.
     private var permissions: [PermissionsManager.Permission] = [
+        .screenRecording,
         .accessibility,
         .voiceOver,
-        .screenRecording,
         .camera,
         .notifications,
     ]
