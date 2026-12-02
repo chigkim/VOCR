@@ -16,7 +16,7 @@ import UserNotifications
 final class PermissionsManager {
     static let shared = PermissionsManager()
 
-    // Preflight can keep returning the original result after a permission request in this process.
+    // Set once this process has shown the Screen Recording prompt; later requests open System Settings.
     private var screenRecordingRequested = false
 
     private init() {}
@@ -84,7 +84,6 @@ final class PermissionsManager {
         case notDetermined
         case restricted
         case voiceOverOff
-        case screenRecordingNeedsRelaunch
 
         var displayText: String {
             switch self {
@@ -113,11 +112,6 @@ final class PermissionsManager {
                     "permission.status.voiceover_off",
                     value: "VoiceOver is off",
                     comment: "Status when VoiceOver is not running")
-            case .screenRecordingNeedsRelaunch:
-                return NSLocalizedString(
-                    "button.permission.relaunch_to_confirm",
-                    value: "Relaunch to Confirm",
-                    comment: "Restart VOCR to confirm Screen Recording permission")
             }
         }
     }
@@ -140,7 +134,8 @@ final class PermissionsManager {
     }
 
     private func screenRecordingStatus() -> PermissionStatus {
-        if screenRecordingRequested { return .screenRecordingNeedsRelaunch }
+        // Preflight keeps its first result for the life of the process. After a grant in System Settings,
+        // macOS offers to quit and reopen VOCR, and the new process reports it.
         return CGPreflightScreenCaptureAccess() ? .granted : .denied
     }
 
@@ -211,9 +206,8 @@ final class PermissionsManager {
             return
         }
         screenRecordingRequested = true
-        if !CGRequestScreenCaptureAccess() {
-            openSystemPreferences(for: .screenRecording)
-        }
+        // The prompt has its own Open System Settings button, so Settings is not opened at the same time.
+        CGRequestScreenCaptureAccess()
     }
 
     func requestCamera(completion: @escaping (Bool) -> Void) {

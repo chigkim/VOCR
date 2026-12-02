@@ -271,8 +271,6 @@ final class PermissionsViewController: NSViewController {
             return NSLocalizedString(
                 "button.permission.granted", value: "✓ Granted",
                 comment: "Button text when permission is granted")
-        case (.screenRecording, .screenRecordingNeedsRelaunch):
-            return status.displayText
         case (.screenRecording, _):
             return NSLocalizedString(
                 "button.permission.opensystemprefs", value: "Open System Settings",
@@ -406,13 +404,7 @@ final class PermissionsViewController: NSViewController {
             }
 
         case .screenRecording:
-            isPerformingAction = true
-            if status == .screenRecordingNeedsRelaunch {
-                relaunchAfterPermissionChange()
-            } else {
-                PermissionsManager.shared.requestScreenRecording()
-                finishPermissionAction()
-            }
+            PermissionsManager.shared.requestScreenRecording()
 
         case .camera:
             if status == .notDetermined {
