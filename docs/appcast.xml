@@ -3,6 +3,31 @@
     <channel>
         <title>VOCR</title>
         <item>
+            <title>3.2.0-beta.1</title>
+            <pubDate>Tue, 01 Dec 2026 21:41:44 -0500</pubDate>
+            <sparkle:version>84</sparkle:version>
+            <sparkle:shortVersionString>3.2.0-beta.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <description>&lt;h2 id="changelog"&gt;Changelog&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;You can choose the API on each preset: Chat Completions or Responses.&lt;/li&gt;
+&lt;li&gt;While navigating results, VOCR's navigation shortcuts no longer also trigger shortcuts in other apps.&lt;/li&gt;
+&lt;li&gt;Computer Use: Use the same Command+Shift+Control+U to start, pause, resume, and stop a task. The separate Pause or Resume shortcut (Command+Control+P) is removed.&lt;/li&gt;
+&lt;li&gt;VOCR now talks to VoiceOver directly instead of through AppleScript.&lt;/li&gt;
+&lt;li&gt;VOCR detects VoiceOver in any system language (#58).&lt;/li&gt;
+&lt;li&gt;The VoiceOver button in the Permissions window asks macOS for permission directly, instead of sending you to System Settings (#59).&lt;/li&gt;
+&lt;li&gt;The Permissions window has a new Reset All Permissions… button. It clears VOCR's permissions and relaunches VOCR.&lt;/li&gt;
+&lt;li&gt;Open in Browser opens web links in the default browser, and other links such as &lt;code&gt;mailto:&lt;/code&gt; or &lt;code&gt;tel:&lt;/code&gt; in the app that handles them.&lt;/li&gt;
+&lt;li&gt;The barcode dialog's messages, such as "copied to clipboard," are no longer cut off when the dialog closes.&lt;/li&gt;
+&lt;li&gt;Fixed crashes when closing the Target Window dialog, when navigating or using Report Location or Identify Object right after a scan, and after an empty scan. Thanks @vick08&lt;/li&gt;
+&lt;li&gt;Auto Scan no longer stacks extra mouse monitors that ran several scans per click. Thanks @vick08&lt;/li&gt;
+&lt;li&gt;Updated Spanish translation (#56, thanks @CarlosEstebanM and @Kiko0923).&lt;/li&gt;
+&lt;li&gt;Updated Italian translation (#55, thanks @phonegiovanni-svg).&lt;/li&gt;
+&lt;/ul&gt;</description>
+            <enclosure url="https://github.com/chigkim/VOCR/releases/download/v3.2.0-beta.1/VOCR_v3.2.0-beta.1.zip" length="3980964" type="application/octet-stream" sparkle:edSignature="A0VhtQjVO/CysXgfPzbyieC9+xUpzcDLz7CHA8/sxgbjzFgGbWflWWEQ+aZ6pPexYpgx2EqN3L/F0xM/guI+Dg==" />
+            <sparkle:channel>beta</sparkle:channel>
+        </item>
+        <item>
             <title>3.1.1-beta.3</title>
             <pubDate>Mon, 09 Nov 2026 19:32:38 -0500</pubDate>
             <sparkle:version>80</sparkle:version>
