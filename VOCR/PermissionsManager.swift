@@ -16,8 +16,9 @@ import UserNotifications
 final class PermissionsManager {
     static let shared = PermissionsManager()
 
-    // Set once this process has shown the Screen Recording prompt; later requests open System Settings.
-    private var screenRecordingRequested = false
+    /// Whether VOCR has asked for Screen Recording since the last Reset All Permissions. Kept across launches, because
+    /// macOS shows the prompt only once and later requests show nothing.
+    private static let screenRecordingRequestedKey = "screenRecordingRequested"
 
     private init() {}
 
@@ -163,11 +164,15 @@ final class PermissionsManager {
     }
 
     private func voiceOverStatus() -> PermissionStatus {
-        switch Self.voiceOverAutomation(askUserIfNeeded: false) {
+        let result = Self.voiceOverAutomation(askUserIfNeeded: false)
+        switch result {
         case noErr: return .granted
-        case OSStatus(procNotFound): return .voiceOverOff
+        case OSStatus(procNotFound), OSStatus(connectionInvalid): return .voiceOverOff
         case OSStatus(errAEEventNotPermitted): return .denied
-        default: return .notDetermined
+        case OSStatus(errAEEventWouldRequireUserConsent): return .notDetermined
+        default:
+            log("Unexpected VoiceOver Automation status: \(result)")
+            return .notDetermined
         }
     }
 
@@ -196,19 +201,22 @@ final class PermissionsManager {
 
     // MARK: - Permission Requesting
 
+    /// Asking adds VOCR to the Accessibility list in System Settings, where the user grants it.
     func requestAccessibility() {
-        // Accessibility permission can only be granted in System Preferences
+        _ = Accessibility.isTrusted(ask: true)
         openSystemPreferences(for: .accessibility)
     }
 
+    /// The first request shows the macOS prompt, which has its own Open System Settings button. macOS never prompts
+    /// again, so later requests open System Settings.
     func requestScreenRecording() {
-        guard !screenRecordingRequested else {
-            openSystemPreferences(for: .screenRecording)
-            return
-        }
-        screenRecordingRequested = true
-        // The prompt has its own Open System Settings button, so Settings is not opened at the same time.
+        let defaults = UserDefaults.standard
+        let requestedBefore = defaults.bool(forKey: Self.screenRecordingRequestedKey)
+        defaults.set(true, forKey: Self.screenRecordingRequestedKey)
         CGRequestScreenCaptureAccess()
+        if requestedBefore {
+            openSystemPreferences(for: .screenRecording)
+        }
     }
 
     func requestCamera(completion: @escaping (Bool) -> Void) {
@@ -257,11 +265,14 @@ final class PermissionsManager {
 
     /// Checks the speech event, a real event of VoiceOver's dictionary, so macOS can show a consent dialog when asked.
     /// Can take arbitrarily long (see AppleEvents.h), so never call it on the main thread.
+    /// `procNotFound` without asking macOS when VoiceOver is not running.
     private static func voiceOverAutomation(askUserIfNeeded: Bool) -> OSStatus {
-        AEDeterminePermissionToAutomateTarget(
-            VoiceOver.target().aeDesc, VoiceOver.fourCharCode("VOAS"),
-            VoiceOver.fourCharCode("outp"),
-            askUserIfNeeded)
+        guard let target = VoiceOver.target() else { return OSStatus(procNotFound) }
+        return withExtendedLifetime(target) {
+            AEDeterminePermissionToAutomateTarget(
+                target.aeDesc, VoiceOver.fourCharCode("VOAS"), VoiceOver.fourCharCode("outp"),
+                askUserIfNeeded)
+        }
     }
 
     func requestNotifications(completion: @escaping (Bool) -> Void) {
@@ -289,7 +300,12 @@ final class PermissionsManager {
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let succeeded = Self.resetPermission("All", bundleID: bundleID)
-            DispatchQueue.main.async { completion(succeeded) }
+            DispatchQueue.main.async {
+                if succeeded {
+                    UserDefaults.standard.removeObject(forKey: Self.screenRecordingRequestedKey)
+                }
+                completion(succeeded)
+            }
         }
     }
 

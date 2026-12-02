@@ -26,14 +26,19 @@ final class PermissionsViewController: NSViewController {
     ]
     private var statuses: [PermissionsManager.Permission: PermissionsManager.PermissionStatus] = [:]
     private var asyncStatusRequest = 0
-    private var isPerformingAction = false {
+    /// Rows whose request is waiting for the user or for macOS. Only those rows are disabled.
+    private var pendingPermissions: Set<PermissionsManager.Permission> = [] {
+        didSet { updateActionButtons() }
+    }
+    /// Reset All Permissions is running; every button is disabled.
+    private var isResetting = false {
         didSet {
-            resetButton.isEnabled = !isPerformingAction
-            for permission in permissions {
-                updateActionButton(for: permission)
-            }
+            resetButton.isEnabled = !isResetting
+            updateActionButtons()
         }
     }
+    private var runningApplicationsObservation: NSKeyValueObservation?
+    private var voiceOverWasRunning = VoiceOver.isRunning
 
     // Column IDs
     private enum ColumnID {
@@ -60,17 +65,36 @@ final class PermissionsViewController: NSViewController {
             tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         }
 
+        stopObserving()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(appDidBecomeActive),
             name: NSApplication.didBecomeActiveNotification,
             object: nil)
+        // VoiceOver can start or quit while VOCR stays active, which sends no activation notification.
+        voiceOverWasRunning = VoiceOver.isRunning
+        runningApplicationsObservation = NSWorkspace.shared.observe(\.runningApplications) {
+            [weak self] _, _ in
+            DispatchQueue.main.async { self?.voiceOverRunningMayHaveChanged() }
+        }
     }
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
+        stopObserving()
+    }
+
+    private func stopObserving() {
         NotificationCenter.default.removeObserver(
             self, name: NSApplication.didBecomeActiveNotification, object: nil)
+        runningApplicationsObservation = nil
+    }
+
+    private func voiceOverRunningMayHaveChanged() {
+        let isRunning = VoiceOver.isRunning
+        guard isRunning != voiceOverWasRunning else { return }
+        voiceOverWasRunning = isRunning
+        refreshStatuses()
     }
 
     @objc private func appDidBecomeActive() {
@@ -178,9 +202,20 @@ final class PermissionsViewController: NSViewController {
     private func setStatus(
         _ status: PermissionsManager.PermissionStatus, for permission: PermissionsManager.Permission
     ) {
-        guard statuses[permission] != status else { return }
+        let previous = statuses[permission]
+        guard previous != status else { return }
         statuses[permission] = status
         updateActionButton(for: permission)
+        // The first status replaces "Checking…" and is not announced; later changes are, for speech and braille.
+        if previous != nil, view.window?.isVisible == true {
+            Accessibility.notify("\(title(for: permission)), \(status.displayText)")
+        }
+    }
+
+    private func updateActionButtons() {
+        for permission in permissions {
+            updateActionButton(for: permission)
+        }
     }
 
     private func updateActionButton(for permission: PermissionsManager.Permission) {
@@ -202,8 +237,8 @@ final class PermissionsViewController: NSViewController {
             button.title = title
         }
         button.isEnabled =
-            !isPerformingAction && status != nil && status != .granted && status != .restricted
-            && status != .voiceOverOff
+            !isResetting && !pendingPermissions.contains(permission) && status != nil
+            && status != .granted && status != .restricted && status != .voiceOverOff
     }
 
     private func title(for permission: PermissionsManager.Permission) -> String {
@@ -262,6 +297,9 @@ final class PermissionsViewController: NSViewController {
         }
 
         switch (permission, status) {
+        case (_, .restricted):
+            return status.displayText
+
         case (.accessibility, .granted):
             return NSLocalizedString(
                 "button.permission.granted", value: "✓ Granted",
@@ -322,7 +360,7 @@ final class PermissionsViewController: NSViewController {
     /// Clears every permission macOS has for VOCR, then relaunches: a running process keeps its
     /// Accessibility trust until it quits. The new copy opens this window, because required permissions are missing.
     @objc private func resetAllPermissions(_ sender: NSButton) {
-        guard !isPerformingAction else { return }
+        guard !isResetting else { return }
         let alert = NSAlert()
         alert.messageText = NSLocalizedString(
             "dialog.resetPermissions.title", value: "Reset all permissions for VOCR?",
@@ -345,7 +383,7 @@ final class PermissionsViewController: NSViewController {
         alert.buttons.last?.keyEquivalent = "\u{1b}"
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
-        isPerformingAction = true
+        isResetting = true
         PermissionsManager.shared.resetAllPermissions { [weak self] succeeded in
             // The synthesizer, because speech through VoiceOver needs the Automation permission that was just cleared.
             guard succeeded else {
@@ -354,7 +392,7 @@ final class PermissionsViewController: NSViewController {
                         "message.permissions_reset_failed",
                         value: "Could not reset the permissions.",
                         comment: "Speech when resetting all permissions fails"))
-                self?.finishPermissionAction()
+                self?.finishReset()
                 return
             }
 
@@ -381,13 +419,18 @@ final class PermissionsViewController: NSViewController {
                     "message.permissions_relaunch_failed",
                     value: "Could not relaunch VOCR. Quit and reopen VOCR to confirm permissions.",
                     comment: "Speech when VOCR cannot relaunch after a permission change"))
-            self?.finishPermissionAction()
+            self?.finishReset()
         }
     }
 
-    private func finishPermissionAction() {
+    private func finishReset() {
         refreshStatuses()
-        isPerformingAction = false
+        isResetting = false
+    }
+
+    private func finishRequest(for permission: PermissionsManager.Permission) {
+        refreshStatuses()
+        pendingPermissions.remove(permission)
     }
 
     @objc private func handleActionButton(_ sender: NSButton) {
@@ -395,7 +438,9 @@ final class PermissionsViewController: NSViewController {
         guard row >= 0 && row < permissions.count else { return }
 
         let permission = permissions[row]
-        guard !isPerformingAction, sender.isEnabled, let status = statuses[permission] else {
+        guard !isResetting, !pendingPermissions.contains(permission), sender.isEnabled,
+            let status = statuses[permission]
+        else {
             return
         }
 
@@ -412,9 +457,9 @@ final class PermissionsViewController: NSViewController {
 
         case .camera:
             if status == .notDetermined {
-                isPerformingAction = true
+                pendingPermissions.insert(.camera)
                 PermissionsManager.shared.requestCamera { [weak self] _ in
-                    self?.finishPermissionAction()
+                    self?.finishRequest(for: .camera)
                 }
             } else {
                 PermissionsManager.shared.openSystemPreferences(for: .camera)
@@ -422,18 +467,18 @@ final class PermissionsViewController: NSViewController {
 
         case .notifications:
             if status == .notDetermined {
-                isPerformingAction = true
+                pendingPermissions.insert(.notifications)
                 PermissionsManager.shared.requestNotifications { [weak self] _ in
-                    self?.finishPermissionAction()
+                    self?.finishRequest(for: .notifications)
                 }
             } else {
                 PermissionsManager.shared.openSystemPreferences(for: .notifications)
             }
 
         case .voiceOver:
-            isPerformingAction = true
+            pendingPermissions.insert(.voiceOver)
             PermissionsManager.shared.requestVoiceOver { [weak self] in
-                self?.finishPermissionAction()
+                self?.finishRequest(for: .voiceOver)
             }
         }
     }

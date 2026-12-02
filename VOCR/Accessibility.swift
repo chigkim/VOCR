@@ -35,9 +35,10 @@ enum Accessibility {
     }
 
     static func notify(_ message: String) {
-        let announcement = [
+        let announcement: [NSAccessibility.NotificationUserInfoKey: Any] = [
             NSAccessibility.NotificationUserInfoKey.announcement: message,
-            NSAccessibility.NotificationUserInfoKey.priority: "High",
+            NSAccessibility.NotificationUserInfoKey.priority:
+                NSAccessibilityPriorityLevel.high.rawValue,
         ]
         let element = NSApplication.shared as Any
         NSAccessibility.post(

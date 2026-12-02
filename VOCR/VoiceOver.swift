@@ -22,29 +22,30 @@ enum VoiceOver {
         NSAppleEventDescriptor.SendOptions(rawValue: UInt(kAEDoNotPromptForUserConsent)))
 
     static var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        processIdentifier != nil
+    }
+
+    private static var processIdentifier: pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .first { !$0.isTerminated && $0.processIdentifier > 0 }?
+            .processIdentifier
     }
 
     /// The running VoiceOver, addressed by process ID and looked up for each event, so a VoiceOver restart is picked up.
-    /// Not addressed by bundle ID: appleeventsd can keep a bundle-ID entry for a VoiceOver that has quit, and then events
-    /// and permission checks wait on it. Falls back to the bundle ID when VoiceOver is not running, so a send or check
-    /// fails with `procNotFound`.
-    static func target() -> NSAppleEventDescriptor {
-        guard
-            let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-                .first?
-                .processIdentifier
-        else {
-            return NSAppleEventDescriptor(bundleIdentifier: bundleID)
-        }
-        return NSAppleEventDescriptor(processIdentifier: pid)
+    /// Nil when VoiceOver is not running. Never addressed by bundle ID: appleeventsd can keep a bundle-ID entry for a
+    /// VoiceOver that has quit, and then events and permission checks wait on it.
+    static func target() -> NSAppleEventDescriptor? {
+        processIdentifier.map { NSAppleEventDescriptor(processIdentifier: $0) }
     }
 
     /// Speaks text through VoiceOver (`output`), in order with earlier calls. Returns at once; calls `failure` on the
     /// main queue if VoiceOver could not speak it.
     static func speak(_ text: String, failure: @escaping () -> Void) {
         queue.async {
-            let event = makeEvent(eventClass: "VOAS", id: "outp")
+            guard let event = makeEvent(eventClass: "VOAS", id: "outp", doing: "speak") else {
+                DispatchQueue.main.async(execute: failure)
+                return
+            }
             event.setParam(NSAppleEventDescriptor(string: text), forKeyword: keyDirectObject)
             if send(event, doing: "speak") != nil {
                 log("Speak: \(text)")
@@ -59,11 +60,14 @@ enum VoiceOver {
     /// for VoiceOver's reply, each bounded by `timeout`.
     static func cursorFrame() -> CGRect? {
         queue.sync {
-            let event = makeEvent(eventClass: "core", id: "getd")
+            let action = "read the VoiceOver cursor bounds"
+            guard let event = makeEvent(eventClass: "core", id: "getd", doing: action) else {
+                return nil
+            }
             event.setParam(
                 property("pbnd", of: property("vocu", of: .null())), forKeyword: keyDirectObject)
             guard
-                let reply = send(event, doing: "read the VoiceOver cursor bounds")?
+                let reply = send(event, doing: action)?
                     .paramDescriptor(forKeyword: keyDirectObject)
             else { return nil }
             guard reply.descriptorType == DescType(typeQDRectangle),
@@ -89,10 +93,19 @@ enum VoiceOver {
             x: edges[1], y: edges[0], width: edges[3] - edges[1], height: edges[2] - edges[0])
     }
 
-    private static func makeEvent(eventClass: String, id: String) -> NSAppleEventDescriptor {
-        NSAppleEventDescriptor(
+    /// Nil, with the reason logged, when VoiceOver is not running.
+    private static func makeEvent(eventClass: String, id: String, doing action: String)
+        -> NSAppleEventDescriptor?
+    {
+        guard let target = target() else {
+            log(
+                "Could not \(action) through VoiceOver: \(failureReason(status: Int(procNotFound)))"
+            )
+            return nil
+        }
+        return NSAppleEventDescriptor(
             eventClass: fourCharCode(eventClass), eventID: fourCharCode(id),
-            targetDescriptor: target(),
+            targetDescriptor: target,
             returnID: AEReturnID(kAutoGenerateReturnID),
             transactionID: AETransactionID(kAnyTransactionID))
     }

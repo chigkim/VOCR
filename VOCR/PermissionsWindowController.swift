@@ -36,7 +36,14 @@ final class PermissionsWindowController: NSWindowController, NSWindowDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Returns focus to the previous app, unless another VOCR window is still open. Only titled windows count, so
+    /// the menu bar item's borderless window does not.
     func windowWillClose(_ notification: Notification) {
+        let closing = notification.object as? NSWindow
+        let otherWindowIsOpen = NSApp.windows.contains {
+            $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled)
+        }
+        guard !otherWindowIsOpen else { return }
         NSApplication.shared.hide(nil)
     }
 
