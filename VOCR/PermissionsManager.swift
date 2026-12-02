@@ -236,18 +236,68 @@ final class PermissionsManager {
         }
     }
 
-    func requestVoiceOver() {
-        // Trigger TCC prompts for both System Events (used internally to detect if VoiceOver
-        // is running) and VoiceOver itself by sending harmless real Apple Events.
-        let systemEventsScript = NSAppleScript(
-            source: "tell application \"System Events\" to get name")
-        var error: NSDictionary?
-        systemEventsScript?.executeAndReturnError(&error)
+    /// Asks macOS for permission to control System Events (used by the VoiceOver cursor scripts to
+    /// check that VoiceOver is running) and VoiceOver, showing a consent dialog for each one the user
+    /// has not answered. A Don't Allow is reset first, because macOS only asks when there is no answer.
+    /// VoiceOver must be running, or there is nothing to ask permission for.
+    /// Calls `completion` on the main queue with the VoiceOver status after the user answers.
+    func requestVoiceOver(completion: @escaping (PermissionStatus) -> Void) {
+        guard Accessibility.isVoiceOverRunning() else {
+            Accessibility.speakWithSynthesizer(
+                NSLocalizedString(
+                    "message.voiceover_not_running",
+                    value: "Turn on VoiceOver, then try again.",
+                    comment: "Speech when asking for VoiceOver control while VoiceOver is off"))
+            completion(voiceOverStatus())
+            return
+        }
+        let wasDenied = voiceOverStatus() == .denied
+        DispatchQueue.global(qos: .userInitiated).async {
+            if wasDenied {
+                // Clears the answers for every app VOCR sends Apple events to: System Events and VoiceOver.
+                _ = Self.resetPermission("AppleEvents")
+            }
+            Self.launchSystemEventsIfNeeded()
+            // Each call waits until the user answers its dialog.
+            let systemEvents = Self.requestAutomation(
+                of: "com.apple.systemevents", eventClass: AEEventClass(kAECoreSuite),
+                eventID: AEEventID(kAECountElements))
+            let voiceOver = Self.requestAutomation(
+                of: "com.apple.VoiceOver", eventClass: Self.fourCharCode("VOAS"),
+                eventID: Self.fourCharCode("outp"))
+            log("Automation permission: System Events \(systemEvents), VoiceOver \(voiceOver)")
+            DispatchQueue.main.async {
+                completion(self.voiceOverStatus())
+            }
+        }
+    }
 
-        let voiceOverScript = NSAppleScript(source: "tell application \"VoiceOver\" to get name")
-        voiceOverScript?.executeAndReturnError(&error)
+    /// Asks with a real event: macOS does not show a consent dialog for wildcard events.
+    private static func requestAutomation(
+        of bundleID: String, eventClass: AEEventClass, eventID: AEEventID
+    ) -> OSStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
+        return AEDeterminePermissionToAutomateTarget(target.aeDesc, eventClass, eventID, true)
+    }
 
-        openSystemPreferences(for: .voiceOver)
+    /// System Events starts on demand, and macOS can only ask for permission to control a running app.
+    private static func launchSystemEventsIfNeeded() {
+        let bundleID = "com.apple.systemevents"
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
+            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        let launched = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            if let error { log("Could not launch System Events: \(error)") }
+            launched.signal()
+        }
+        _ = launched.wait(timeout: .now() + 5)
+    }
+
+    private static func fourCharCode(_ code: String) -> FourCharCode {
+        code.utf8.reduce(0) { $0 << 8 | FourCharCode($1) }
     }
 
     func requestNotifications(completion: @escaping (Bool) -> Void) {
@@ -274,25 +324,33 @@ final class PermissionsManager {
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-            process.arguments = ["reset", "All", bundleID]
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = output
-            var succeeded = false
-            do {
-                try process.run()
-                let text = String(
-                    decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                process.waitUntilExit()
-                succeeded = process.terminationStatus == 0
-                log("tccutil reset All exited with \(process.terminationStatus): \(text)")
-            } catch {
-                log("Could not run tccutil: \(error)")
-            }
+            let succeeded = Self.resetPermission("All", bundleID: bundleID)
             DispatchQueue.main.async { completion(succeeded) }
         }
+    }
+
+    /// Runs `tccutil reset <service> <bundle ID>`, which takes a few milliseconds. Call it off the main queue.
+    private static func resetPermission(
+        _ service: String, bundleID: String? = Bundle.main.bundleIdentifier
+    ) -> Bool {
+        guard let bundleID else { return false }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        process.arguments = ["reset", service, bundleID]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        do {
+            try process.run()
+        } catch {
+            log("Could not run tccutil: \(error)")
+            return false
+        }
+        let text = String(
+            decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        log("tccutil reset \(service) exited with \(process.terminationStatus): \(text)")
+        return process.terminationStatus == 0
     }
 
     // MARK: - System Preferences

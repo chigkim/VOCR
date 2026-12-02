@@ -264,8 +264,8 @@ final class PermissionsViewController: NSViewController {
                 comment: "Button text when permission is granted")
         case (.voiceOver, _):
             return NSLocalizedString(
-                "button.permission.opensystemprefs", value: "Open System Settings",
-                comment: "Button text to open system settings")
+                "button.permission.enable", value: "Enable",
+                comment: "Button text to enable permission")
         }
     }
 
@@ -353,8 +353,7 @@ final class PermissionsViewController: NSViewController {
             }
 
         case .voiceOver:
-            PermissionsManager.shared.requestVoiceOver()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            PermissionsManager.shared.requestVoiceOver { [weak self] _ in
                 self?.refreshStatuses()
             }
         }
