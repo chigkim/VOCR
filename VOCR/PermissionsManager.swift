@@ -368,7 +368,10 @@ final class PermissionsManager {
 
         case .notifications:
             if #available(macOS 13, *) {
-                prefPane = "x-apple.systempreferences:com.apple.preference.notifications"
+                // Opens VOCR's own page in Notifications, not the list of every app.
+                let bundleID = Bundle.main.bundleIdentifier ?? "com.chikim.VOCR"
+                prefPane =
+                    "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundleID)"
             } else {
                 prefPane = "x-apple.systempreferences:com.apple.preference.notifications"
             }
