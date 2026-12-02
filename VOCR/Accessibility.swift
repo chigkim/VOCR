@@ -107,13 +107,8 @@ enum Accessibility {
     }
 
     static func isVoiceOverRunning() -> Bool {
-        let runningApplications = NSWorkspace.shared.runningApplications
-        for app in runningApplications {
-            if app.localizedName == "VoiceOver" {
-                return true
-            }
-        }
-        return false
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.VoiceOver")
+            .isEmpty
     }
 
     static func speak(_ message: String) {
