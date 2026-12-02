@@ -40,6 +40,9 @@ final class PermissionsViewController: NSViewController {
     }
     private var runningApplicationsObservation: NSKeyValueObservation?
     private var voiceOverWasRunning = VoiceOver.isRunning
+    /// Checks Accessibility every 2 seconds while the window is visible and Accessibility is not granted, because macOS
+    /// has no documented notice of the change and the user grants it in System Settings, outside VOCR.
+    private var accessibilityTimer: Timer?
 
     // Column IDs
     private enum ColumnID {
@@ -61,12 +64,13 @@ final class PermissionsViewController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         self.view.window?.makeFirstResponder(tableView)
+        stopObserving()
         refreshStatuses()
+        updateAccessibilityPolling()
         if tableView.selectedRow < 0 && !permissions.isEmpty {
             tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         }
 
-        stopObserving()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(appDidBecomeActive),
@@ -89,6 +93,22 @@ final class PermissionsViewController: NSViewController {
         NotificationCenter.default.removeObserver(
             self, name: NSApplication.didBecomeActiveNotification, object: nil)
         runningApplicationsObservation = nil
+        accessibilityTimer?.invalidate()
+        accessibilityTimer = nil
+    }
+
+    private func updateAccessibilityPolling() {
+        let shouldPoll = view.window?.isVisible == true && statuses[.accessibility] != .granted
+        guard shouldPoll else {
+            accessibilityTimer?.invalidate()
+            accessibilityTimer = nil
+            return
+        }
+        guard accessibilityTimer == nil else { return }
+        accessibilityTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) {
+            [weak self] _ in
+            self?.setStatus(PermissionsManager.shared.accessibilityStatus(), for: .accessibility)
+        }
     }
 
     private func voiceOverRunningMayHaveChanged() {
@@ -207,9 +227,14 @@ final class PermissionsViewController: NSViewController {
         guard previous != status else { return }
         statuses[permission] = status
         updateActionButton(for: permission)
-        // The first status replaces "Checking…" and is not announced; later changes are, for speech and braille.
+        if permission == .accessibility {
+            updateAccessibilityPolling()
+        }
+        // The first status replaces "Checking…" and is not spoken. Later changes are spoken with the synthesizer:
+        // VoiceOver ignores accessibility announcements from a background app, such as VOCR while the user is in
+        // System Settings, and speech through VoiceOver needs the VoiceOver permission this window may be asking for.
         if previous != nil, view.window?.isVisible == true {
-            Accessibility.notify("\(title(for: permission)), \(status.displayText)")
+            Accessibility.speakWithSynthesizer("\(title(for: permission)), \(status.displayText)")
         }
     }
 

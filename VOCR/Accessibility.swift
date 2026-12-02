@@ -34,18 +34,6 @@ enum Accessibility {
         return AXIsProcessTrustedWithOptions(options as CFDictionary?)
     }
 
-    static func notify(_ message: String) {
-        let announcement: [NSAccessibility.NotificationUserInfoKey: Any] = [
-            NSAccessibility.NotificationUserInfoKey.announcement: message,
-            NSAccessibility.NotificationUserInfoKey.priority:
-                NSAccessibilityPriorityLevel.high.rawValue,
-        ]
-        let element = NSApplication.shared as Any
-        NSAccessibility.post(
-            element: element, notification: NSAccessibility.Notification.announcementRequested,
-            userInfo: announcement)
-    }
-
     static func speakWithSynthesizer(_ message: String, completion: (() -> Void)? = nil) {
         log("Speak with synthesizer: \(message)")
         DispatchQueue.main.async {

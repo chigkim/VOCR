@@ -136,7 +136,7 @@ final class PermissionsManager {
         }
     }
 
-    private func accessibilityStatus() -> PermissionStatus {
+    func accessibilityStatus() -> PermissionStatus {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false]
         let isTrusted = AXIsProcessTrustedWithOptions(options as CFDictionary?)
         return isTrusted ? .granted : .denied
