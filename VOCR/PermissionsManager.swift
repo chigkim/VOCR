@@ -165,13 +165,15 @@ final class PermissionsManager {
 
     private func voiceOverStatus() -> PermissionStatus {
         let result = Self.voiceOverAutomation(askUserIfNeeded: false)
+        if result != noErr {
+            log("VoiceOver Automation status: \(result), VoiceOver running: \(VoiceOver.isRunning)")
+        }
         switch result {
         case noErr: return .granted
         case OSStatus(procNotFound), OSStatus(connectionInvalid): return .voiceOverOff
         case OSStatus(errAEEventNotPermitted): return .denied
         case OSStatus(errAEEventWouldRequireUserConsent): return .notDetermined
         default:
-            log("Unexpected VoiceOver Automation status: \(result)")
             return .notDetermined
         }
     }
@@ -181,14 +183,17 @@ final class PermissionsManager {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let status: PermissionStatus
             switch settings.authorizationStatus {
-            case .authorized, .provisional:
-                status = .granted
+            case .authorized, .provisional, .ephemeral:
+                // Allowed notifications with Desktop, Notification Center and Lock Screen all unchecked never reach
+                // the user. Desktop sets alertStyle to none; alertSetting stays enabled (seen on macOS 27).
+                let shows =
+                    settings.alertStyle != .none || settings.notificationCenterSetting == .enabled
+                    || settings.lockScreenSetting == .enabled
+                status = shows ? .granted : .denied
             case .denied:
                 status = .denied
             case .notDetermined:
                 status = .notDetermined
-            case .ephemeral:
-                status = .granted
             @unknown default:
                 status = .notDetermined
             }
