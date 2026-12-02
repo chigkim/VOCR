@@ -22,7 +22,7 @@ final class PresetManager {
     private func presetSummary(_ preset: Preset) -> String {
         let host = URL(string: preset.url)?.host ?? preset.url
         return
-            "\(preset.name) id=\(preset.id.uuidString) model=\(preset.model) host=\(host) reasoningEffort=\(preset.reasoningEffort ?? "default")"
+            "\(preset.name) id=\(preset.id.uuidString) model=\(preset.model) host=\(host) reasoningEffort=\(preset.reasoningEffort ?? "default") apiMode=\((preset.apiMode ?? .chatCompletions).rawValue)"
     }
 
     private func makeDefaultPresets() {
@@ -33,6 +33,7 @@ final class PresetManager {
                 systemPrompt: DefaultPrompts.system,
                 prompt: DefaultPrompts.user,
                 reasoningEffort: nil,
+                apiMode: .chatCompletions,
                 apiKeyPlaintext: "your-api-key")
             if let lastID = presets.last?.id {
                 selectPreset(id: lastID)
@@ -104,6 +105,7 @@ final class PresetManager {
         systemPrompt: String,
         prompt: String,
         reasoningEffort: String?,
+        apiMode: APIMode,
         apiKeyPlaintext: String
     ) throws {
 
@@ -117,6 +119,7 @@ final class PresetManager {
             systemPrompt: systemPrompt,
             prompt: prompt,
             reasoningEffort: reasoningEffort,
+            apiMode: apiMode,
             encryptedKeyCombinedBase64: encryptedKey
         )
 
@@ -133,6 +136,7 @@ final class PresetManager {
         systemPrompt: String,
         prompt: String,
         reasoningEffort: String?,
+        apiMode: APIMode,
         apiKeyPlaintext: String?
     ) throws {
 
@@ -147,6 +151,7 @@ final class PresetManager {
         updated.systemPrompt = systemPrompt
         updated.prompt = prompt
         updated.reasoningEffort = reasoningEffort
+        updated.apiMode = apiMode
 
         // Only rotate the key if caller provided a new plaintext
         if let rawKey = apiKeyPlaintext, !rawKey.isEmpty {
@@ -190,6 +195,7 @@ final class PresetManager {
             systemPrompt: src.systemPrompt,
             prompt: src.prompt,
             reasoningEffort: src.reasoningEffort,
+            apiMode: src.apiMode,
             encryptedKeyCombinedBase64: src.encryptedKeyCombinedBase64
         )
 
@@ -251,6 +257,7 @@ final class PresetManager {
                 systemPrompt: preset.systemPrompt,
                 prompt: preset.prompt,
                 reasoningEffort: preset.reasoningEffort,
+                apiMode: preset.apiMode ?? .chatCompletions,
                 apiKey: apiKey
             )
         } catch {

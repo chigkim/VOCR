@@ -25,6 +25,7 @@ final class PresetEditorWindowController: NSWindowController {
     private let nameField = NSTextField()
     private let providerPopUpButton = NSPopUpButton(frame: .zero)
     private let urlField = NSTextField()
+    private let apiModePopUpButton = NSPopUpButton(frame: .zero)
     private let apiKeyField = NSTextField()
     private let modelField = NSTextField()
     private let modelPickerPopUpButton = NSPopUpButton(frame: .zero)
@@ -56,7 +57,7 @@ final class PresetEditorWindowController: NSWindowController {
         self.editingPresetID = editPresetID
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 552),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 584),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -217,6 +218,16 @@ final class PresetEditorWindowController: NSWindowController {
         providerPopUpButton.title = NSLocalizedString(
             "preset.editor.provider", value: "Provider", comment: "Title for provider popup button")
 
+        // Configure API mode pop up button. Unlike the provider picker, it keeps the selection.
+        apiModePopUpButton.translatesAutoresizingMaskIntoConstraints = false
+        apiModePopUpButton.removeAllItems()
+        apiModePopUpButton.addItems(withTitles: APIMode.allCases.map { $0.title })
+        apiModePopUpButton.selectItem(at: 0)
+        apiModePopUpButton.setAccessibilityLabel(
+            NSLocalizedString(
+                "label.apiMode.accessibility", value: "API",
+                comment: "Accessibility label for the API mode popup button"))
+
         // Configure model picker pop up button
         modelPickerPopUpButton.translatesAutoresizingMaskIntoConstraints = false
         modelPickerPopUpButton.title = NSLocalizedString(
@@ -300,7 +311,7 @@ final class PresetEditorWindowController: NSWindowController {
         views.append(providerPopUpButton)
 
         views.append(contentsOf: [
-            urlField,
+            urlField, apiModePopUpButton,
             apiKeyLabel, apiKeyField,
             modelPickerPopUpButton, modelField,
             reasoningEffortPopUpButton, reasoningEffortField,
@@ -369,12 +380,24 @@ final class PresetEditorWindowController: NSWindowController {
                 constant: pad
             ),
 
+            // Row: API Mode
+            apiModePopUpButton.leadingAnchor.constraint(
+                equalTo: nameField.leadingAnchor
+            ),
+            apiModePopUpButton.trailingAnchor.constraint(
+                equalTo: nameField.trailingAnchor
+            ),
+            apiModePopUpButton.topAnchor.constraint(
+                equalTo: urlField.bottomAnchor,
+                constant: pad
+            ),
+
             // Row: API Key
             apiKeyLabel.leadingAnchor.constraint(
                 equalTo: nameLabel.leadingAnchor
             ),
             apiKeyLabel.topAnchor.constraint(
-                equalTo: urlField.bottomAnchor,
+                equalTo: apiModePopUpButton.bottomAnchor,
                 constant: pad
             ),
             apiKeyLabel.widthAnchor.constraint(equalToConstant: labelWidth),
@@ -522,6 +545,8 @@ final class PresetEditorWindowController: NSWindowController {
         systemPromptTextView.string = preset.systemPrompt
         promptTextView.string = preset.prompt
         reasoningEffortField.stringValue = preset.reasoningEffort ?? ""
+        let apiMode = preset.apiMode ?? .chatCompletions
+        apiModePopUpButton.selectItem(at: APIMode.allCases.firstIndex(of: apiMode) ?? 0)
         apiKeyField.stringValue = ""
 
         do {
@@ -593,6 +618,10 @@ final class PresetEditorWindowController: NSWindowController {
             in: .whitespacesAndNewlines
         )
         let reasoningEffort = reasoningEffortValue.isEmpty ? nil : reasoningEffortValue
+        let apiModeIndex = apiModePopUpButton.indexOfSelectedItem
+        let apiMode =
+            APIMode.allCases.indices.contains(apiModeIndex)
+            ? APIMode.allCases[apiModeIndex] : .chatCompletions
         let apiKeyCandidate = apiKeyField.stringValue.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
@@ -612,6 +641,7 @@ final class PresetEditorWindowController: NSWindowController {
                     systemPrompt: systemPrompt,
                     prompt: prompt,
                     reasoningEffort: reasoningEffort,
+                    apiMode: apiMode,
                     apiKeyPlaintext: newKeyOrNil
                 )
             } else {
@@ -623,6 +653,7 @@ final class PresetEditorWindowController: NSWindowController {
                     systemPrompt: systemPrompt,
                     prompt: prompt,
                     reasoningEffort: reasoningEffort,
+                    apiMode: apiMode,
                     apiKeyPlaintext: apiKeyCandidate
                 )
             }

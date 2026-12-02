@@ -61,6 +61,105 @@ enum HTTPClient {
     }
 }
 
+/// Converts between the chat-completions message format, which VOCR keeps internally,
+/// and the Responses API request and reply formats.
+enum ResponsesAPI {
+    struct Usage: Decodable {
+        let input_tokens: Int?
+        let output_tokens: Int?
+        let total_tokens: Int?
+    }
+
+    struct OutputItem: Decodable {
+        let type: String
+        let content: [OutputContent]?
+        let call_id: String?
+        let name: String?
+        let arguments: String?
+    }
+
+    struct OutputContent: Decodable {
+        let type: String
+        let text: String?
+    }
+
+    struct Reply: Decodable {
+        let output: [OutputItem]
+        let usage: Usage?
+
+        /// Text of all assistant output messages.
+        var text: String {
+            output.filter { $0.type == "message" }
+                .flatMap { $0.content ?? [] }
+                .compactMap { $0.type == "output_text" ? $0.text : nil }
+                .joined(separator: "\n")
+        }
+    }
+
+    /// Converts a chat-completions conversation into Responses API input items.
+    static func input(_ messages: [[String: Any]]) -> [[String: Any]] {
+        messages.flatMap { message -> [[String: Any]] in
+            let role = message["role"] as? String ?? "user"
+            if role == "tool" {
+                return [
+                    [
+                        "type": "function_call_output",
+                        "call_id": message["tool_call_id"] as? String ?? "",
+                        "output": message["content"] as? String ?? "",
+                    ]
+                ]
+            }
+
+            var items: [[String: Any]] = []
+            if let text = message["content"] as? String, !text.isEmpty {
+                items.append(["role": role, "content": text])
+            } else if let content = message["content"] as? [[String: Any]] {
+                items.append(["role": role, "content": content.map(contentPart)])
+            }
+
+            for toolCall in message["tool_calls"] as? [[String: Any]] ?? [] {
+                let function = toolCall["function"] as? [String: Any] ?? [:]
+                items.append([
+                    "type": "function_call",
+                    "call_id": toolCall["id"] as? String ?? "",
+                    "name": function["name"] as? String ?? "",
+                    "arguments": function["arguments"] as? String ?? "{}",
+                ])
+            }
+            return items
+        }
+    }
+
+    private static func contentPart(_ part: [String: Any]) -> [String: Any] {
+        if part["type"] as? String == "image_url",
+            let imageURL = part["image_url"] as? [String: Any],
+            let url = imageURL["url"] as? String
+        {
+            return ["type": "input_image", "image_url": url]
+        }
+        return ["type": "input_text", "text": part["text"] as? String ?? ""]
+    }
+
+    /// Responses API tools are flat (no nested "function") and default to strict schemas.
+    static func tools(_ tools: [[String: Any]]) -> [[String: Any]] {
+        tools.map { tool in
+            var converted = tool["function"] as? [String: Any] ?? tool
+            converted["type"] = "function"
+            if converted["strict"] == nil {
+                converted["strict"] = false
+            }
+            return converted
+        }
+    }
+
+    /// Converts a chat-completions `json_schema` (name, schema, strict) into a `text.format`.
+    static func textFormat(jsonSchema: [String: Any]) -> [String: Any] {
+        var format = jsonSchema
+        format["type"] = "json_schema"
+        return ["format": format]
+    }
+}
+
 enum OpenAIAPI {
 
     struct ModelsResponse: Decodable {
@@ -181,20 +280,31 @@ enum OpenAIAPI {
             ]
         }
 
-        var jsonBody: [String: Any] = [
-            "model": preset.model,
-            "messages": AIConversationSession.shared.messages,
-        ]
-
-        if let reasoningEffort = preset.reasoningEffort {
-            jsonBody["reasoning_effort"] = reasoningEffort
-        }
-
-        if system.contains("JSON") {
-            jsonBody["response_format"] = [
-                "type": "json_schema",
-                "json_schema": Settings.exploreResponseSchema,
-            ]
+        let messages = AIConversationSession.shared.messages
+        let wantsJSON = system.contains("JSON")
+        var jsonBody: [String: Any] = ["model": preset.model]
+        switch preset.apiMode {
+        case .chatCompletions:
+            jsonBody["messages"] = messages
+            if let reasoningEffort = preset.reasoningEffort {
+                jsonBody["reasoning_effort"] = reasoningEffort
+            }
+            if wantsJSON {
+                jsonBody["response_format"] = [
+                    "type": "json_schema",
+                    "json_schema": Settings.exploreResponseSchema,
+                ]
+            }
+        case .responses:
+            jsonBody["input"] = ResponsesAPI.input(messages)
+            jsonBody["store"] = false
+            if let reasoningEffort = preset.reasoningEffort {
+                jsonBody["reasoning"] = ["effort": reasoningEffort]
+            }
+            if wantsJSON {
+                jsonBody["text"] = ResponsesAPI.textFormat(
+                    jsonSchema: Settings.exploreResponseSchema)
+            }
         }
 
         guard let jsonData = try? JSONSerialization.data(withJSONObject: jsonBody, options: [])
@@ -220,7 +330,7 @@ enum OpenAIAPI {
                 preset.model))
 
         HTTPClient.request(
-            url: chatCompletionsURL(base),
+            url: preset.apiMode.endpointURL(base),
             apiKey: preset.apiKey,
             body: jsonData
         ) { result in
@@ -229,7 +339,9 @@ enum OpenAIAPI {
                 showNetworkError(error)
                 completion("")
             case .success(let data):
-                handleDescriptionResponse(data, modelName: preset.model, completion: completion)
+                handleDescriptionResponse(
+                    data, modelName: preset.model, apiMode: preset.apiMode,
+                    completion: completion)
             }
         }
     }
@@ -237,22 +349,35 @@ enum OpenAIAPI {
     private static func handleDescriptionResponse(
         _ data: Data,
         modelName: String,
+        apiMode: APIMode,
         completion: @escaping (String) -> Void
     ) {
         log("\(modelName): \(String(data: data, encoding: .utf8) ?? "")")
         do {
-            let response = try JSONDecoder().decode(Response.self, from: data)
-            let prompt_tokens = response.usage.prompt_tokens
-            let completion_tokens = response.usage.completion_tokens
-            let total_tokens = response.usage.total_tokens
-            if let firstChoice = response.choices.first {
-                let description = firstChoice.message.content
-                var usage = "Prompt tokens: \(prompt_tokens)"
-                usage += "\nCompletion tokens: \(completion_tokens)"
-                usage += "\nTotal tokens: \(total_tokens)"
-                copyToClipboard("\(description)\n\(usage)")
-                completion(description)
+            let description: String
+            let tokens: (prompt: Int?, completion: Int?, total: Int?)
+            switch apiMode {
+            case .chatCompletions:
+                let response = try JSONDecoder().decode(Response.self, from: data)
+                guard let firstChoice = response.choices.first else { return }
+                description = firstChoice.message.content
+                tokens = (
+                    response.usage.prompt_tokens, response.usage.completion_tokens,
+                    response.usage.total_tokens
+                )
+            case .responses:
+                let reply = try JSONDecoder().decode(ResponsesAPI.Reply.self, from: data)
+                description = reply.text
+                tokens = (
+                    reply.usage?.input_tokens, reply.usage?.output_tokens,
+                    reply.usage?.total_tokens
+                )
             }
+            var usage = "Prompt tokens: \(tokens.prompt.map(String.init) ?? "?")"
+            usage += "\nCompletion tokens: \(tokens.completion.map(String.init) ?? "?")"
+            usage += "\nTotal tokens: \(tokens.total.map(String.init) ?? "?")"
+            copyToClipboard("\(description)\n\(usage)")
+            completion(description)
         } catch {
             alert(
                 NSLocalizedString(
@@ -301,17 +426,6 @@ enum OpenAIAPI {
                     "error.invalid_url", value: "Invalid URL",
                     comment: "Error message for invalid URL"), "")
         }
-    }
-
-    private static func chatCompletionsURL(_ base: URL) -> URL {
-        let path = base.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if path.hasSuffix("chat/completions") {
-            return base
-        }
-        if path.hasSuffix("chat") {
-            return base.appendingPathComponent("completions")
-        }
-        return base.appendingPathComponent("chat").appendingPathComponent("completions")
     }
 }
 

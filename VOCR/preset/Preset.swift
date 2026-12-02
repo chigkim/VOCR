@@ -41,6 +41,50 @@ enum ReasoningEffort {
     ]
 }
 
+/// Which OpenAI-compatible endpoint a preset talks to. The preset URL stays the base URL
+/// (e.g. https://api.openai.com/v1); the mode decides which path is appended.
+enum APIMode: String, Codable, CaseIterable {
+    case chatCompletions = "chat_completions"
+    case responses
+
+    /// Unknown stored values fall back to Chat Completions so one bad value cannot make
+    /// every saved preset undecodable.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = APIMode(rawValue: raw) ?? .chatCompletions
+    }
+
+    var title: String {
+        switch self {
+        case .chatCompletions:
+            return NSLocalizedString(
+                "preset.editor.apiMode.chatCompletions", value: "Chat Completions",
+                comment: "API mode option that sends requests to /chat/completions")
+        case .responses:
+            return NSLocalizedString(
+                "preset.editor.apiMode.responses", value: "Responses",
+                comment: "API mode option that sends requests to /responses")
+        }
+    }
+
+    /// Endpoint for this mode. A base URL that already ends in the endpoint path is used as is.
+    func endpointURL(_ base: URL) -> URL {
+        let path = base.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        switch self {
+        case .chatCompletions:
+            if path.hasSuffix("chat/completions") {
+                return base
+            }
+            if path.hasSuffix("chat") {
+                return base.appendingPathComponent("completions")
+            }
+            return base.appendingPathComponent("chat").appendingPathComponent("completions")
+        case .responses:
+            return path.hasSuffix("responses") ? base : base.appendingPathComponent("responses")
+        }
+    }
+}
+
 struct ActivePreset {
     let id: UUID
     let name: String
@@ -49,6 +93,7 @@ struct ActivePreset {
     let systemPrompt: String
     let prompt: String
     let reasoningEffort: String?
+    let apiMode: APIMode
     let apiKey: String
 }
 
@@ -71,6 +116,7 @@ struct Preset: Codable, Equatable, Identifiable {
 
     // Request options
     var reasoningEffort: String?  // nil => model default
+    var apiMode: APIMode?  // nil => Chat Completions (presets saved before this field existed)
 
     // Credentials (encrypted)
     var encryptedKeyCombinedBase64: String
@@ -83,6 +129,7 @@ struct Preset: Codable, Equatable, Identifiable {
         systemPrompt: String,
         prompt: String,
         reasoningEffort: String?,
+        apiMode: APIMode?,
         encryptedKeyCombinedBase64: String
     ) {
         self.id = id
@@ -92,6 +139,7 @@ struct Preset: Codable, Equatable, Identifiable {
         self.systemPrompt = systemPrompt
         self.prompt = prompt
         self.reasoningEffort = reasoningEffort
+        self.apiMode = apiMode
         self.encryptedKeyCombinedBase64 = encryptedKeyCombinedBase64
     }
 }
