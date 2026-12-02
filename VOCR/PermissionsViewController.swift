@@ -26,6 +26,14 @@ final class PermissionsViewController: NSViewController {
     ]
     private var statuses: [PermissionsManager.Permission: PermissionsManager.PermissionStatus] = [:]
     private var notificationStatusRequest = 0
+    private var isPerformingAction = false {
+        didSet {
+            resetButton.isEnabled = !isPerformingAction
+            for permission in permissions {
+                updateActionButton(for: permission)
+            }
+        }
+    }
 
     // Column IDs
     private enum ColumnID {
@@ -168,7 +176,10 @@ final class PermissionsViewController: NSViewController {
     ) {
         guard statuses[permission] != status else { return }
         statuses[permission] = status
+        updateActionButton(for: permission)
+    }
 
+    private func updateActionButton(for permission: PermissionsManager.Permission) {
         let column = tableView.column(withIdentifier: ColumnID.action)
         if let row = permissions.firstIndex(of: permission),
             let button = tableView.view(atColumn: column, row: row, makeIfNecessary: false)
@@ -182,9 +193,12 @@ final class PermissionsViewController: NSViewController {
         _ button: NSButton, for permission: PermissionsManager.Permission
     ) {
         let status = statuses[permission]
-        button.title = actionButtonTitle(for: permission)
+        let title = actionButtonTitle(for: permission)
+        if button.title != title {
+            button.title = title
+        }
         button.isEnabled =
-            status != nil && status != .granted && status != .restricted
+            !isPerformingAction && status != nil && status != .granted && status != .restricted
             && status != .voiceOverOff
     }
 
@@ -306,6 +320,7 @@ final class PermissionsViewController: NSViewController {
     /// Clears every permission macOS has for VOCR, then relaunches: a running process keeps its
     /// Accessibility trust until it quits. The new copy opens this window, because required permissions are missing.
     @objc private func resetAllPermissions(_ sender: NSButton) {
+        guard !isPerformingAction else { return }
         let alert = NSAlert()
         alert.messageText = NSLocalizedString(
             "dialog.resetPermissions.title", value: "Reset all permissions for VOCR?",
@@ -328,7 +343,8 @@ final class PermissionsViewController: NSViewController {
         alert.buttons.last?.keyEquivalent = "\u{1b}"
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
-        PermissionsManager.shared.resetAllPermissions { succeeded in
+        isPerformingAction = true
+        PermissionsManager.shared.resetAllPermissions { [weak self] succeeded in
             // The synthesizer, because speech through VoiceOver needs the Automation permission that was just cleared.
             guard succeeded else {
                 Accessibility.speakWithSynthesizer(
@@ -336,14 +352,40 @@ final class PermissionsViewController: NSViewController {
                         "message.permissions_reset_failed",
                         value: "Could not reset the permissions.",
                         comment: "Speech when resetting all permissions fails"))
+                self?.finishPermissionAction()
                 return
             }
+
+            // Speech and the timeout both complete on the main queue.
+            var didRelaunch = false
+            let relaunchOnce = { [weak self] in
+                guard !didRelaunch else { return }
+                didRelaunch = true
+                self?.relaunchAfterPermissionChange()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: relaunchOnce)
             Accessibility.speakWithSynthesizer(
                 NSLocalizedString(
                     "message.permissions_reset", value: "Permissions reset. Relaunching VOCR.",
                     comment: "Speech after all permissions are reset, before VOCR relaunches"),
-                completion: relaunch)
+                completion: relaunchOnce)
         }
+    }
+
+    private func relaunchAfterPermissionChange() {
+        relaunch { [weak self] in
+            Accessibility.speakWithSynthesizer(
+                NSLocalizedString(
+                    "message.permissions_relaunch_failed",
+                    value: "Could not relaunch VOCR. Quit and reopen VOCR to confirm permissions.",
+                    comment: "Speech when VOCR cannot relaunch after a permission change"))
+            self?.finishPermissionAction()
+        }
+    }
+
+    private func finishPermissionAction() {
+        refreshStatuses()
+        isPerformingAction = false
     }
 
     @objc private func handleActionButton(_ sender: NSButton) {
@@ -351,7 +393,9 @@ final class PermissionsViewController: NSViewController {
         guard row >= 0 && row < permissions.count else { return }
 
         let permission = permissions[row]
-        guard sender.isEnabled, let status = statuses[permission] else { return }
+        guard !isPerformingAction, sender.isEnabled, let status = statuses[permission] else {
+            return
+        }
 
         switch permission {
         case .accessibility:
@@ -362,17 +406,19 @@ final class PermissionsViewController: NSViewController {
             }
 
         case .screenRecording:
+            isPerformingAction = true
             if status == .screenRecordingNeedsRelaunch {
-                relaunch()
+                relaunchAfterPermissionChange()
             } else {
                 PermissionsManager.shared.requestScreenRecording()
-                refreshStatuses()
+                finishPermissionAction()
             }
 
         case .camera:
             if status == .notDetermined {
-                PermissionsManager.shared.requestCamera { [weak self] granted in
-                    self?.refreshStatuses()
+                isPerformingAction = true
+                PermissionsManager.shared.requestCamera { [weak self] _ in
+                    self?.finishPermissionAction()
                 }
             } else {
                 PermissionsManager.shared.openSystemPreferences(for: .camera)
@@ -380,16 +426,18 @@ final class PermissionsViewController: NSViewController {
 
         case .notifications:
             if status == .notDetermined {
-                PermissionsManager.shared.requestNotifications { [weak self] granted in
-                    self?.refreshStatuses()
+                isPerformingAction = true
+                PermissionsManager.shared.requestNotifications { [weak self] _ in
+                    self?.finishPermissionAction()
                 }
             } else {
                 PermissionsManager.shared.openSystemPreferences(for: .notifications)
             }
 
         case .voiceOver:
-            PermissionsManager.shared.requestVoiceOver { [weak self] _ in
-                self?.refreshStatuses()
+            isPerformingAction = true
+            PermissionsManager.shared.requestVoiceOver { [weak self] in
+                self?.finishPermissionAction()
             }
         }
     }

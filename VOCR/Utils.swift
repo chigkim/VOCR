@@ -481,7 +481,7 @@ func runAppleScript(file: String) -> String? {
 /// Starts a new instance of VOCR, then quits this one.
 /// Without `createsNewApplicationInstance`, macOS only activates the running instance,
 /// so VOCR would quit without coming back.
-func relaunch() {
+func relaunch(onFailure: (() -> Void)? = nil) {
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.createsNewApplicationInstance = true
     NSWorkspace.shared.openApplication(
@@ -490,6 +490,7 @@ func relaunch() {
         // Keep running if the new instance didn't start.
         if let error {
             log("Relaunch failed: \(error)")
+            DispatchQueue.main.async { onFailure?() }
             return
         }
         DispatchQueue.main.async { NSApp.terminate(nil) }

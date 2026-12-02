@@ -112,7 +112,7 @@ enum Accessibility {
     }
 
     static func speak(_ message: String) {
-        if !isVoiceOverRunning() {
+        guard PermissionsManager.voiceOverAutomation(askUserIfNeeded: false) == noErr else {
             speakWithSynthesizer(message)
             return
         }
@@ -134,18 +134,18 @@ enum Accessibility {
             NSAppleEventDescriptor(string: "speak"), forKeyword: AEKeyword(keyASSubroutineName))
         event.setDescriptor(parameters, forKeyword: AEKeyword(keyDirectObject))
         var error: NSDictionary?
-        if let scriptObject = NSAppleScript(contentsOf: url, error: &error) {
-            var outputError: NSDictionary?
-            if let output = scriptObject.executeAppleEvent(event, error: &outputError).stringValue {
-                if let outputError {
-                    log("Speak output error: \(outputError)")
-                }
-                log("Speak: \(output)")
-            } else {
-                log("Output Error: \(String(describing: outputError))")
-            }
-        } else {
+        guard let scriptObject = NSAppleScript(contentsOf: url, error: &error) else {
             log("Failed to load AppleScript: \(String(describing: error))")
+            speakWithSynthesizer(message)
+            return
+        }
+        var outputError: NSDictionary?
+        let output = scriptObject.executeAppleEvent(event, error: &outputError)
+        if let outputError {
+            log("Speak output error: \(outputError)")
+            speakWithSynthesizer(message)
+        } else if let message = output.stringValue {
+            log("Speak: \(message)")
         }
     }
 

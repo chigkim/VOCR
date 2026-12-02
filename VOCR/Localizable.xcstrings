@@ -13355,6 +13355,90 @@
         }
       }
     },
+    "message.permissions_relaunch_failed" : {
+      "comment" : "Speech when VOCR cannot relaunch after a permission change",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not relaunch VOCR. Quit and reopen VOCR to confirm permissions."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR konnte nicht neu gestartet werden. Beende und öffne VOCR erneut, um die Berechtigungen zu überprüfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No se ha podido reabrir VOCR. Sal de VOCR y vuelve a abrirlo para comprobar los permisos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Impossible de relancer VOCR. Quittez et rouvrez VOCR pour vérifier les autorisations."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Impossibile riaprire VOCR. Chiudi e riapri VOCR per verificare le autorizzazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCRを再起動できませんでした。アクセス許可を確認するには、VOCRを終了してから開き直してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR을 다시 실행할 수 없습니다. 권한을 확인하려면 VOCR을 종료한 후 다시 여십시오."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kunne ikke starte VOCR på nytt. Avslutt og åpne VOCR igjen for å sjekke tillatelsene."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nie udało się ponownie uruchomić VOCR. Zamknij i ponownie otwórz VOCR, aby sprawdzić uprawnienia."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não foi possível reabrir o VOCR. Saia do VOCR e volte a abri-lo para verificar as permissões."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не удалось перезапустить VOCR. Закройте и снова откройте VOCR, чтобы проверить разрешения."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не вдалося перезапустити VOCR. Закрийте й знову відкрийте VOCR, щоб перевірити дозволи."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法重新启动 VOCR。请退出并重新打开 VOCR 以确认权限。"
+          }
+        }
+      }
+    },
     "message.permissions_reset" : {
       "comment" : "Speech after all permissions are reset, before VOCR relaunches",
       "extractionState" : "manual",

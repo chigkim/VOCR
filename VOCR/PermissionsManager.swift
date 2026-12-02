@@ -228,15 +228,15 @@ final class PermissionsManager {
     /// check that VoiceOver is running) and VoiceOver, showing a consent dialog for each one the user
     /// has not answered. A Don't Allow is reset first, because macOS only asks when there is no answer.
     /// VoiceOver must be running, or there is nothing to ask permission for.
-    /// Calls `completion` on the main queue with the VoiceOver status after the user answers.
-    func requestVoiceOver(completion: @escaping (PermissionStatus) -> Void) {
+    /// Calls `completion` on the main queue after the request finishes.
+    func requestVoiceOver(completion: @escaping () -> Void) {
         guard Accessibility.isVoiceOverRunning() else {
             Accessibility.speakWithSynthesizer(
                 NSLocalizedString(
                     "message.voiceover_not_running",
                     value: "Turn on VoiceOver, then try again.",
                     comment: "Speech when asking for VoiceOver control while VoiceOver is off"))
-            completion(voiceOverStatus())
+            completion()
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -250,7 +250,7 @@ final class PermissionsManager {
                             value: "Could not reset Automation permissions.",
                             comment: "Speech when resetting Automation permissions fails"))
                     self.openSystemPreferences(for: .voiceOver)
-                    completion(self.voiceOverStatus())
+                    completion()
                 }
                 return
             }
@@ -259,7 +259,7 @@ final class PermissionsManager {
             let voiceOver = Self.voiceOverAutomation(askUserIfNeeded: true)
             log("Automation permission: System Events \(systemEvents), VoiceOver \(voiceOver)")
             DispatchQueue.main.async {
-                completion(self.voiceOverStatus())
+                completion()
             }
         }
     }
@@ -270,7 +270,7 @@ final class PermissionsManager {
             eventID: AEEventID(kAECountElements), askUserIfNeeded: askUserIfNeeded)
     }
 
-    private static func voiceOverAutomation(askUserIfNeeded: Bool) -> OSStatus {
+    static func voiceOverAutomation(askUserIfNeeded: Bool) -> OSStatus {
         automationPermission(
             for: "com.apple.VoiceOver", eventClass: fourCharCode("VOAS"),
             eventID: fourCharCode("outp"), askUserIfNeeded: askUserIfNeeded)
