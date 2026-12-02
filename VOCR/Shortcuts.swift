@@ -6,6 +6,7 @@
 //  Copyright © 2024 Chi Kim. All rights reserved.
 //
 
+import Carbon.HIToolbox
 import Cocoa
 import HotKey
 
@@ -340,7 +341,7 @@ enum Shortcuts {
         hotkeys.removeAll()
         register(names: globalShortcuts)
         if navigationActive {
-            register(names: navigationShortcuts)
+            registerNavigationShortcuts()
         }
         if computerUseActive {
             register(names: computerUseShortcuts)
@@ -370,12 +371,35 @@ enum Shortcuts {
 
     static func deactivateNavigationShortcuts() {
         navigationActive = false
+        NavigationKeyTap.stop()
         deregister(names: navigationShortcuts)
     }
 
     static func activateNavigationShortcuts() {
         navigationActive = true
-        register(names: navigationShortcuts)
+        registerNavigationShortcuts()
+    }
+
+    /// Uses the event tap so other apps do not also get the keys; Carbon hotkeys are only the fallback,
+    /// because Carbon delivers a hotkey to every app that registered the same key.
+    private static func registerNavigationShortcuts() {
+        deregister(names: navigationShortcuts)
+        if !NavigationKeyTap.start() {
+            register(names: navigationShortcuts)
+        }
+    }
+
+    /// The navigation shortcut for a key event, comparing only Command, Shift, Option and Control.
+    fileprivate static func navigationShortcutName(keyCode: Int64, flags: CGEventFlags) -> String? {
+        var modifiers: UInt32 = 0
+        if flags.contains(.maskCommand) { modifiers |= UInt32(cmdKey) }
+        if flags.contains(.maskShift) { modifiers |= UInt32(shiftKey) }
+        if flags.contains(.maskAlternate) { modifiers |= UInt32(optionKey) }
+        if flags.contains(.maskControl) { modifiers |= UInt32(controlKey) }
+        return shortcuts.first {
+            Int64($0.key) == keyCode && $0.modifiers == modifiers
+                && navigationShortcuts.contains($0.name)
+        }?.name
     }
 
     static func deactivateComputerUseShortcuts() {
@@ -411,5 +435,82 @@ enum Shortcuts {
             RealTime.continuousOCR()
         }
 
+    }
+}
+
+/// While navigation is on, an active event tap runs the navigation shortcuts and deletes their key events,
+/// so hotkeys that other apps registered for the same keys do not fire as well.
+/// Creating the tap needs Accessibility permission. During Secure Input the tap gets no keys.
+private enum NavigationKeyTap {
+    private static var tap: CFMachPort?
+    private static var source: CFRunLoopSource?
+    /// Key codes whose key down was deleted, so the matching key up is deleted too.
+    private static var swallowedKeyCodes: Set<Int64> = []
+
+    /// Returns false when the tap cannot be created.
+    static func start() -> Bool {
+        if tap != nil { return true }
+        let mask =
+            CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.keyUp.rawValue)
+        guard
+            let tap = CGEvent.tapCreate(
+                tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                eventsOfInterest: mask,
+                callback: { _, type, event, _ in
+                    NavigationKeyTap.handle(type: type, event: event)
+                },
+                userInfo: nil)
+        else {
+            log("Navigation key tap could not be created; using hotkeys instead.")
+            return false
+        }
+        // The main run loop calls the callback on the main thread, where the shortcut state lives.
+        let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        self.tap = tap
+        self.source = source
+        return true
+    }
+
+    static func stop() {
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        if let source {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        CFMachPortInvalidate(tap)
+        self.tap = nil
+        source = nil
+        swallowedKeyCodes.removeAll()
+    }
+
+    private static func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let pass = Unmanaged.passUnretained(event)
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return pass
+        case .keyUp:
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            return swallowedKeyCodes.remove(keyCode) == nil ? pass : nil
+        case .keyDown:
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            guard
+                let name = Shortcuts.navigationShortcutName(keyCode: keyCode, flags: event.flags)
+            else { return pass }
+            swallowedKeyCodes.insert(keyCode)
+            // Carbon hotkeys do not repeat, so held keys run the shortcut once here too.
+            // The handler runs later so a slow handler cannot make macOS disable the tap.
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+                let handler = Shortcuts.handlers[name]
+            {
+                DispatchQueue.main.async(execute: handler)
+            }
+            return nil
+        default:
+            return pass
+        }
     }
 }
