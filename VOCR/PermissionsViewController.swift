@@ -227,6 +227,8 @@ final class PermissionsViewController: NSViewController {
             return NSLocalizedString(
                 "button.permission.granted", value: "✓ Granted",
                 comment: "Button text when permission is granted")
+        case (.screenRecording, .screenRecordingNeedsRelaunch):
+            return status.displayText
         case (.screenRecording, _):
             return NSLocalizedString(
                 "button.permission.opensystemprefs", value: "Open System Settings",
@@ -330,10 +332,11 @@ final class PermissionsViewController: NSViewController {
             }
 
         case .screenRecording:
-            PermissionsManager.shared.requestScreenRecording()
-            // Give user time to grant permission, then refresh
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.refreshStatuses()
+            if status == .screenRecordingNeedsRelaunch {
+                relaunch()
+            } else {
+                PermissionsManager.shared.requestScreenRecording()
+                refreshStatuses()
             }
 
         case .camera:

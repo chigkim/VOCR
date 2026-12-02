@@ -16,9 +16,7 @@ import UserNotifications
 final class PermissionsManager {
     static let shared = PermissionsManager()
 
-    // Set to true within a session once the user has been sent to grant screen recording.
-    // CGPreflightScreenCaptureAccess() caches its result per process and won't reflect a
-    // mid-session grant until the app is restarted; this flag suppresses the false-negative.
+    // Preflight can keep returning the original result after a permission request in this process.
     private var screenRecordingRequested = false
 
     private init() {}
@@ -86,6 +84,7 @@ final class PermissionsManager {
         case notDetermined
         case restricted
         case voiceOverOff
+        case screenRecordingNeedsRelaunch
 
         var displayText: String {
             switch self {
@@ -114,6 +113,11 @@ final class PermissionsManager {
                     "permission.status.voiceover_off",
                     value: "VoiceOver is off",
                     comment: "Status when VoiceOver is not running")
+            case .screenRecordingNeedsRelaunch:
+                return NSLocalizedString(
+                    "button.permission.relaunch_to_confirm",
+                    value: "Relaunch to Confirm",
+                    comment: "Restart VOCR to confirm Screen Recording permission")
             }
         }
     }
@@ -150,13 +154,8 @@ final class PermissionsManager {
     }
 
     private func screenRecordingStatus() -> PermissionStatus {
-        if CGPreflightScreenCaptureAccess() {
-            return .granted
-        }
-        // CGPreflightScreenCaptureAccess() caches its result for the lifetime of the process.
-        // If the user was sent to grant this permission in the current session, treat it as
-        // granted so the warning is suppressed until restart (when the API reflects correctly).
-        return screenRecordingRequested ? .granted : .denied
+        if screenRecordingRequested { return .screenRecordingNeedsRelaunch }
+        return CGPreflightScreenCaptureAccess() ? .granted : .denied
     }
 
     private func cameraStatus() -> PermissionStatus {
@@ -229,11 +228,14 @@ final class PermissionsManager {
     }
 
     func requestScreenRecording() {
+        guard !screenRecordingRequested else {
+            openSystemPreferences(for: .screenRecording)
+            return
+        }
         screenRecordingRequested = true
-        // CGRequestScreenCaptureAccess() registers VOCR in System Settings > Screen Recording
-        // and presents the system permission dialog, which includes an "Open System Preferences"
-        // button. We don't also call openSystemPreferences() to avoid both appearing at once.
-        CGRequestScreenCaptureAccess()
+        if !CGRequestScreenCaptureAccess() {
+            openSystemPreferences(for: .screenRecording)
+        }
     }
 
     func requestCamera(completion: @escaping (Bool) -> Void) {
