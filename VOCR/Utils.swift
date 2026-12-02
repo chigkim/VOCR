@@ -458,26 +458,6 @@ func classify(cgImage: CGImage) -> String {
     return message
 }
 
-func runAppleScript(file: String) -> String? {
-    let bundle = Bundle.main
-    guard let script = bundle.url(forResource: file, withExtension: "scpt") else {
-        log("AppleScript resource not found: \(file).scpt")
-        return nil
-    }
-    log("\(script)")
-    var error: NSDictionary?
-    if let scriptObject = NSAppleScript(contentsOf: script, error: &error) {
-        var outputError: NSDictionary?
-        if let output = scriptObject.executeAndReturnError(&outputError).stringValue {
-            log("\(output)")
-            return output
-        } else {
-            log("Output Error: \(String(describing: outputError))")
-        }
-    }
-    return nil
-}
-
 /// Starts a new instance of VOCR, then quits this one.
 /// Without `createsNewApplicationInstance`, macOS only activates the running instance,
 /// so VOCR would quit without coming back.

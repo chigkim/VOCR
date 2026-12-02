@@ -106,48 +106,12 @@ enum Accessibility {
         }
     }
 
-    static func isVoiceOverRunning() -> Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.VoiceOver")
-            .isEmpty
-    }
-
     static func speak(_ message: String) {
-        // No Automation check here: it can wait on VoiceOver indefinitely, and this runs on the main thread.
-        guard isVoiceOverRunning() else {
+        guard VoiceOver.isRunning else {
             speakWithSynthesizer(message)
             return
         }
-
-        let bundle = Bundle.main
-        guard let url = bundle.url(forResource: "say", withExtension: "scpt") else {
-            log("AppleScript resource not found: say.scpt")
-            speakWithSynthesizer(message)
-            return
-        }
-        let parameters = NSAppleEventDescriptor.list()
-        parameters.insert(NSAppleEventDescriptor(string: message), at: 0)
-        let event = NSAppleEventDescriptor.appleEvent(
-            withEventClass: AEEventClass(kASAppleScriptSuite),
-            eventID: AEEventID(kASSubroutineEvent),
-            targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
-            transactionID: AETransactionID(kAnyTransactionID))
-        event.setDescriptor(
-            NSAppleEventDescriptor(string: "speak"), forKeyword: AEKeyword(keyASSubroutineName))
-        event.setDescriptor(parameters, forKeyword: AEKeyword(keyDirectObject))
-        var error: NSDictionary?
-        guard let scriptObject = NSAppleScript(contentsOf: url, error: &error) else {
-            log("Failed to load AppleScript: \(String(describing: error))")
-            speakWithSynthesizer(message)
-            return
-        }
-        var outputError: NSDictionary?
-        let output = scriptObject.executeAppleEvent(event, error: &outputError)
-        if let outputError {
-            log("Speak output error: \(outputError)")
-            speakWithSynthesizer(message)
-        } else if let message = output.stringValue {
-            log("Speak: \(message)")
-        }
+        VoiceOver.speak(message) { speakWithSynthesizer(message) }
     }
 
 }

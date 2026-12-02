@@ -134,7 +134,7 @@ enum Shortcuts {
             Navigation.startOCR()
         }
         handlers["shortcut.ocr_vocursor"] = {
-            if !Accessibility.isVoiceOverRunning() {
+            if !VoiceOver.isRunning {
                 return
             }
             Navigation.mode = .VOCURSOR

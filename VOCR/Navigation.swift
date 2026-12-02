@@ -137,23 +137,10 @@ enum Navigation {
     }
 
     static func getVOCursor() -> CGRect? {
-        if let output = runAppleScript(file: "VOCursor") {
-            let strings = output.split(separator: ",")
-            let cgFloats = strings.compactMap {
-                Double($0.trimmingCharacters(in: .whitespacesAndNewlines)).map(CGFloat.init)
-            }
-            guard cgFloats.count >= 4 else {
-                log("Invalid VOCursor coordinates: \(output)")
-                return nil
-            }
-            let position = CGPoint(x: cgFloats[0], y: cgFloats[1])
-            let size = CGSize(
-                width: (cgFloats[2] - cgFloats[0]), height: (cgFloats[3] - cgFloats[1]))
-            appName = "VOCursor"
-            windowName = ""
-            return CGRect(origin: position, size: size)
-        }
-        return nil
+        guard let frame = VoiceOver.cursorFrame() else { return nil }
+        appName = "VOCursor"
+        windowName = ""
+        return frame
     }
 
     static func prepare() {

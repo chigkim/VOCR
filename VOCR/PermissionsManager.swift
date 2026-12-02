@@ -163,19 +163,12 @@ final class PermissionsManager {
     }
 
     private func voiceOverStatus() -> PermissionStatus {
-        let voiceOver = Self.voiceOverAutomation(askUserIfNeeded: false)
-        if voiceOver == OSStatus(procNotFound) { return .voiceOverOff }
-
-        let systemEvents = Self.systemEventsAutomation(askUserIfNeeded: false)
-        if voiceOver == OSStatus(errAEEventNotPermitted)
-            || systemEvents == OSStatus(errAEEventNotPermitted)
-        {
-            return .denied
+        switch Self.voiceOverAutomation(askUserIfNeeded: false) {
+        case noErr: return .granted
+        case OSStatus(procNotFound): return .voiceOverOff
+        case OSStatus(errAEEventNotPermitted): return .denied
+        default: return .notDetermined
         }
-        // System Events quits when idle, and the scripts start it again, so a stopped System Events
-        // does not count as missing: its last answer is unknown until it runs.
-        let systemEventsAllowed = systemEvents == noErr || systemEvents == OSStatus(procNotFound)
-        return voiceOver == noErr && systemEventsAllowed ? .granted : .notDetermined
     }
 
     // Async method for checking notification status properly
@@ -226,13 +219,12 @@ final class PermissionsManager {
         }
     }
 
-    /// Asks macOS for permission to control System Events (used by the VoiceOver cursor scripts to
-    /// check that VoiceOver is running) and VoiceOver, showing a consent dialog for each one the user
-    /// has not answered. A Don't Allow is reset first, because macOS only asks when there is no answer.
+    /// Asks macOS for permission to control VoiceOver, showing the consent dialog if the user has not
+    /// answered. A Don't Allow is reset first, because macOS only asks when there is no answer.
     /// VoiceOver must be running, or there is nothing to ask permission for.
     /// Calls `completion` on the main queue after the request finishes.
     func requestVoiceOver(completion: @escaping () -> Void) {
-        guard Accessibility.isVoiceOverRunning() else {
+        guard VoiceOver.isRunning else {
             Accessibility.speakWithSynthesizer(
                 NSLocalizedString(
                     "message.voiceover_not_running",
@@ -242,8 +234,6 @@ final class PermissionsManager {
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            Self.launchSystemEventsIfNeeded()
-            // Clears the answers for both Automation targets when either one was denied.
             if self.voiceOverStatus() == .denied, !Self.resetPermission("AppleEvents") {
                 DispatchQueue.main.async {
                     Accessibility.speakWithSynthesizer(
@@ -256,55 +246,22 @@ final class PermissionsManager {
                 }
                 return
             }
-            // Each call waits until the user answers its dialog.
-            let systemEvents = Self.systemEventsAutomation(askUserIfNeeded: true)
+            // Waits until the user answers the dialog.
             let voiceOver = Self.voiceOverAutomation(askUserIfNeeded: true)
-            log("Automation permission: System Events \(systemEvents), VoiceOver \(voiceOver)")
+            log("VoiceOver Automation permission: \(voiceOver)")
             DispatchQueue.main.async {
                 completion()
             }
         }
     }
 
-    private static func systemEventsAutomation(askUserIfNeeded: Bool) -> OSStatus {
-        automationPermission(
-            for: "com.apple.systemevents", eventClass: AEEventClass(kAECoreSuite),
-            eventID: AEEventID(kAECountElements), askUserIfNeeded: askUserIfNeeded)
-    }
-
+    /// Checks the speech event, a real event of VoiceOver's dictionary, so macOS can show a consent dialog when asked.
+    /// Can take arbitrarily long (see AppleEvents.h), so never call it on the main thread.
     private static func voiceOverAutomation(askUserIfNeeded: Bool) -> OSStatus {
-        automationPermission(
-            for: "com.apple.VoiceOver", eventClass: fourCharCode("VOAS"),
-            eventID: fourCharCode("outp"), askUserIfNeeded: askUserIfNeeded)
-    }
-
-    /// Uses a real event so macOS can show a consent dialog when requested.
-    private static func automationPermission(
-        for bundleID: String, eventClass: AEEventClass, eventID: AEEventID, askUserIfNeeded: Bool
-    ) -> OSStatus {
-        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
-        return AEDeterminePermissionToAutomateTarget(
-            target.aeDesc, eventClass, eventID, askUserIfNeeded)
-    }
-
-    /// System Events starts on demand, and macOS can only ask for permission to control a running app.
-    private static func launchSystemEventsIfNeeded() {
-        let bundleID = "com.apple.systemevents"
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
-        let launched = DispatchSemaphore(value: 0)
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-            if let error { log("Could not launch System Events: \(error)") }
-            launched.signal()
-        }
-        _ = launched.wait(timeout: .now() + 5)
-    }
-
-    private static func fourCharCode(_ code: String) -> FourCharCode {
-        code.utf8.reduce(0) { $0 << 8 | FourCharCode($1) }
+        AEDeterminePermissionToAutomateTarget(
+            VoiceOver.target().aeDesc, VoiceOver.fourCharCode("VOAS"),
+            VoiceOver.fourCharCode("outp"),
+            askUserIfNeeded)
     }
 
     func requestNotifications(completion: @escaping (Bool) -> Void) {
