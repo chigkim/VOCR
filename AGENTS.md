@@ -27,7 +27,7 @@ When implementing or revising a feature:
 
 ## Build and Test
 
-Never run VOCR from a build or export folder. To test any build, Debug or Release, quit any running VOCR (`osascript -e 'quit app "VOCR"'`), copy the app with `ditto <build folder>/VOCR.app /Applications/VOCR.app`, and launch `/Applications/VOCR.app`. A change of signing identity (Debug vs. Developer ID) or app path can make macOS ask again for Screen Recording or Accessibility permission.
+Never run VOCR from a build or export folder. To test any build, Debug or Release, quit any running VOCR (`osascript -e 'quit app "VOCR"'`), delete the installed app and copy the new one with `rm -rf /Applications/VOCR.app && ditto <build folder>/VOCR.app /Applications/VOCR.app`, and launch `/Applications/VOCR.app`. Do not `ditto` over an existing app: it merges and keeps files the new build removed, which breaks the code signature (`codesign --verify --deep --strict` reports a missing or invalid sealed resource). A change of signing identity (Debug vs. Developer ID) or app path can make macOS ask again for Screen Recording or Accessibility permission.
 
 To build a release:
 
@@ -51,7 +51,7 @@ Steps 2 onward push to GitHub and update the public appcast. Do them only when a
    - `xcrun notarytool submit VOCR-submission.zip --keychain-profile "<profile>" --wait`, where `<profile>` was saved with `xcrun notarytool store-credentials`.
    - `xcrun stapler staple VOCR.app`, then `spctl --assess --type execute -v VOCR.app` must report `Notarized Developer ID`.
    - Install the stapled app into `/Applications`, confirm `spctl --assess --type execute -v /Applications/VOCR.app` reports `Notarized Developer ID`, and check that it launches.
-2. Copy the stapled app to `archives/VOCR.app`, replacing any older app there, and write the release notes in `archives/changelog.md` (`archives/` is git-ignored).
+2. Delete any older `archives/VOCR.app`, then copy the stapled app there with `ditto`, and write the release notes in `archives/changelog.md` (`archives/` is git-ignored).
 3. Push `dev`, fast-forward `main` to `dev` (`git checkout main && git merge --ff-only dev`), and push `main`.
 4. Temporarily move older `archives/VOCR_v*.zip` files out of `archives/` so `generate_appcast` doesn't rewrite their appcast entries; move them back afterward.
 5. On `main`, run `uv run release.py` (uses `gh` and the repository of the current checkout; add `--tag` to override the version from the app). It uses the newest Sparkle `generate_appcast` under Xcode's DerivedData; set `GENERATE_APPCAST` to use another copy. It zips the app, creates the GitHub release (prerelease if the tag contains `beta`), generates and merges the Sparkle appcast into `docs/appcast.xml`, uploads the zip, adds `docs/VOCR_<tag>.html`, and commits the docs as `<tag>`.
