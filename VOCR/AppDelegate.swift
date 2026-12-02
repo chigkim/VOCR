@@ -96,7 +96,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             let statuses = PermissionsManager.shared.checkAllStatuses()
             let hasMissing = PermissionsManager.Permission.allCases.contains { permission in
-                permission.isRequired && statuses[permission] != .granted
+                let status = statuses[permission]
+                return permission.isRequired && status != .granted && status != .voiceOverOff
             }
             if hasMissing {
                 self?.openPermissionsWindow()

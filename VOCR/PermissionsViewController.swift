@@ -262,6 +262,8 @@ final class PermissionsViewController: NSViewController {
             return NSLocalizedString(
                 "button.permission.granted", value: "✓ Granted",
                 comment: "Button text when permission is granted")
+        case (.voiceOver, .voiceOverOff):
+            return status.displayText
         case (.voiceOver, _):
             return NSLocalizedString(
                 "button.permission.enable", value: "Enable",
@@ -403,7 +405,8 @@ extension PermissionsViewController: NSTableViewDataSource, NSTableViewDelegate 
                 title: actionButtonTitle(for: permission), target: self,
                 action: #selector(handleActionButton(_:)))
             button.bezelStyle = .rounded
-            button.isEnabled = (status != .granted && status != .restricted)
+            button.isEnabled =
+                status != .granted && status != .restricted && status != .voiceOverOff
             return button
 
         default:
