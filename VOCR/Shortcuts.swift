@@ -69,10 +69,6 @@ enum Shortcuts {
             scope: .computerUse,
             comment: "Shortcut name for toggling spoken assistant messages during computer use"),
         Definition(
-            id: "shortcut.toggle_computer_use_pause",
-            defaultName: "Pause or Resume Computer Use", scope: .computerUse,
-            comment: "Shortcut name for pausing or resuming computer use"),
-        Definition(
             id: "shortcut.right", defaultName: "Right", scope: .navigation,
             comment: "Shortcut name for moving right in navigation"),
         Definition(
@@ -151,7 +147,6 @@ enum Shortcuts {
         handlers["shortcut.computer_use"] = ComputerUseController.shared.showPrompt
         handlers["shortcut.toggle_assistant_speech"] =
             ComputerUseController.shared.toggleAssistantSpeech
-        handlers["shortcut.toggle_computer_use_pause"] = ComputerUseController.shared.togglePause
         handlers["shortcut.explore"] = Navigation.explore
         handlers["shortcut.ask"] = {
             ask()
@@ -249,7 +244,9 @@ enum Shortcuts {
         {
             let nameMap = nameToIDMap()
             let normalizedDefaults = defaultShortcuts.map { normalize($0, nameMap: nameMap) }
+            // Drop saved shortcuts that VOCR no longer defines.
             userShortcuts = userShortcuts.map { normalize($0, nameMap: nameMap) }
+                .filter { allShortcuts.contains($0.name) }
 
             for shortcut in normalizedDefaults {
                 if !userShortcuts.contains(where: { $0.name == shortcut.name }) {

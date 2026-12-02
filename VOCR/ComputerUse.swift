@@ -17,6 +17,15 @@ private enum ComputerUseApprovalDecision {
     case approveAll
 }
 
+/// The choice in the task prompt, the pause dialog or the resume dialog.
+private enum ComputerUseDialogChoice {
+    /// Perform or resume, with the text from the prompt (nil in the pause dialog).
+    case proceed(prompt: String?, approveAll: Bool)
+    case pause
+    case abort
+    case cancel
+}
+
 /// Tunables for ComputerUseController. Grouped so behavior knobs are discoverable in one place.
 private enum ComputerUseConfig {
     /// Per-request HTTP timeout. Long-running tool-call turns can take minutes; this caps a single call.
@@ -42,8 +51,12 @@ final class ComputerUseController {
     private var currentPreset: ActivePreset?
     private var paused = false
     private var pauseRequested = false
-    private var resumePromptOpen = false
+    private var controlDialogOpen = false
     private var pendingInitialInput: String?
+    /// True from sending a request (or starting the first announcement) until `turnStopped` runs on the main queue.
+    private var turnActive = false
+    /// A resume instruction given while the paused turn was still finishing; `turnStopped` sends it.
+    private var pendingResumeInstruction: String?
 
     // Tracking for clipboard report
     private var actionLog: [String] = []
@@ -68,9 +81,11 @@ final class ComputerUseController {
 
     private init() {}
 
+    /// The computer use shortcut: starts a task, or while one runs, pauses it and offers to pause or abort,
+    /// or while paused, offers to resume or abort.
     func showPrompt() {
         if running {
-            abort()
+            showControlDialog()
             return
         }
 
@@ -78,27 +93,66 @@ final class ComputerUseController {
             return
         }
 
-        guard let result = promptDialog(value: lastPrompt) else {
+        guard case .proceed(let prompt?, let approveAll) = promptDialog(value: lastPrompt) else {
             return
         }
 
-        lastPrompt = result.prompt
-        start(prompt: result.prompt, approveAll: result.approveAll)
+        lastPrompt = prompt
+        start(prompt: prompt, approveAll: approveAll)
+    }
+
+    private func showControlDialog() {
+        guard !controlDialogOpen else { return }
+        controlDialogOpen = true
+        defer { controlDialogOpen = false }
+
+        if paused {
+            let defaultResumePrompt = NSLocalizedString(
+                "computerUse.resumePrompt.defaultValue", value: "Resume the task.",
+                comment: "Default text in the prompt dialog when resuming paused computer use")
+            switch promptDialog(value: defaultResumePrompt, resuming: true) {
+            case .proceed(let prompt, _):
+                let instruction = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                resume(instruction: instruction.isEmpty ? nil : instruction)
+            case .abort:
+                abort()
+            case .pause, .cancel:
+                break
+            }
+            return
+        }
+
+        // Pause first so the model cannot act on the screen while the dialog is open.
+        pause()
+        switch pauseDialog() {
+        case .pause:
+            // The synthesizer, because VoiceOver cuts off its own speech when it reads the window behind the closed dialog.
+            Accessibility.speakWithSynthesizer(
+                NSLocalizedString(
+                    "computerUse.paused", value: "Computer use paused.",
+                    comment: "Speech when computer use is paused"))
+        case .abort:
+            abort()
+        case .proceed, .cancel:
+            resume(instruction: nil)
+        }
     }
 
     func abort() {
         guard running else { return }
-        let wasPaused = paused
+        // Otherwise the stopping turn finishes the task through `turnStopped` or `fail`.
+        let finishNow = paused && !turnActive
         cancelled = true
         paused = false
         pauseRequested = false
         currentTask?.cancel()
         Accessibility.stopSpeaking()
-        Accessibility.speak(
+        // The synthesizer, because VoiceOver cuts off its own speech when it reads the window behind the closed dialog.
+        Accessibility.speakWithSynthesizer(
             NSLocalizedString(
-                "computerUse.cancelled", value: "Computer use cancelled.",
-                comment: "Speech when computer use is cancelled"))
-        if wasPaused {
+                "computerUse.stopped", value: "Computer use stopped.",
+                comment: "Speech when a computer use task is stopped"))
+        if finishNow {
             finish(message: nil)
         }
     }
@@ -122,22 +176,11 @@ final class ComputerUseController {
                     comment: "Speech when assistant text messages are disabled"))
     }
 
-    func togglePause() {
-        guard running else { return }
-
-        if paused {
-            resumePausedTask()
-            return
-        }
-
+    private func pause() {
         paused = true
         pauseRequested = true
         currentTask?.cancel()
         Accessibility.stopSpeaking()
-        Accessibility.speak(
-            NSLocalizedString(
-                "computerUse.paused", value: "Computer use paused.",
-                comment: "Speech when computer use is paused"))
     }
 
     private func start(prompt: String, approveAll: Bool = false) {
@@ -173,7 +216,7 @@ final class ComputerUseController {
         currentPreset = preset
         paused = false
         pauseRequested = false
-        resumePromptOpen = false
+        pendingResumeInstruction = nil
         pendingInitialInput = nil
         currentTurn = 1
         approveAllActionsForCurrentTask = approveAll
@@ -189,20 +232,12 @@ final class ComputerUseController {
         totalOutputTokens = 0
         totalCachedTokens = 0
 
-        let input = buildInput(prompt: prompt)
-        pendingInitialInput = input
+        pendingInitialInput = buildInput(prompt: prompt)
 
+        // The announcement counts as the first turn; `turnStopped` then sends the initial request.
+        turnActive = true
         announceAIRequestIfNeeded(model: preset.model) { [weak self] in
-            guard let self = self else { return }
-            guard self.running, !self.cancelled else {
-                self.finish(message: nil)
-                return
-            }
-            guard !self.paused else {
-                return
-            }
-
-            self.sendInitialRequest(preset: preset, input: input)
+            self?.endTurn(preset: preset)
         }
     }
 
@@ -264,7 +299,8 @@ final class ComputerUseController {
         cancelled = false
         paused = false
         pauseRequested = false
-        resumePromptOpen = false
+        turnActive = false
+        pendingResumeInstruction = nil
         currentTask = nil
         currentPreset = nil
         pendingInitialInput = nil
@@ -275,8 +311,8 @@ final class ComputerUseController {
 
     private func completeCancelledTask() {
         let cancelMsg = NSLocalizedString(
-            "computerUse.cancelled", value: "Computer use cancelled.",
-            comment: "Speech when computer use is cancelled")
+            "computerUse.stopped", value: "Computer use stopped.",
+            comment: "Speech when a computer use task is stopped")
         if actionLog.last != cancelMsg {
             actionLog.append(cancelMsg)
         }
@@ -318,46 +354,58 @@ final class ComputerUseController {
         return prompt
     }
 
-    private func resumePausedTask() {
-        guard !resumePromptOpen else { return }
+    private func resume(instruction: String?) {
         guard let preset = currentPreset else {
             fail(ComputerUseError.invalidResponse("No active preset for paused computer use."))
             return
         }
 
-        resumePromptOpen = true
-        let defaultResumePrompt = NSLocalizedString(
-            "computerUse.resumePrompt.defaultValue", value: "Resume the task.",
-            comment: "Default text in the prompt dialog when resuming paused computer use")
-        guard let result = promptDialog(value: defaultResumePrompt) else {
-            resumePromptOpen = false
-            return
+        if let instruction {
+            textContext.append("User: \(instruction)")
         }
-        resumePromptOpen = false
-
-        let instruction = result.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !instruction.isEmpty else {
-            return
-        }
-
-        textContext.append("User: \(instruction)")
 
         paused = false
         pauseRequested = false
-        Accessibility.speak(
-            NSLocalizedString(
-                "computerUse.resumed", value: "Computer use resumed.",
-                comment: "Speech when computer use resumes"))
+        // A turn that is still stopping (a tool action or a cancelled request) continues through `turnStopped`.
+        if turnActive {
+            pendingResumeInstruction = instruction
+            return
+        }
+        continueTask(preset: preset, instruction: instruction)
+    }
 
+    /// Dispatches `turnStopped` to the main queue, where the dialogs change the pause state, so the two are ordered.
+    private func endTurn(messages: [[String: Any]]? = nil, preset: ActivePreset) {
+        DispatchQueue.main.async { [weak self] in
+            self?.turnStopped(messages: messages, preset: preset)
+        }
+    }
+
+    /// Ends the current turn: finishes a cancelled task, waits while paused, or sends the next request.
+    private func turnStopped(messages: [[String: Any]]?, preset: ActivePreset) {
+        turnActive = false
+        guard running else { return }
+        if cancelled {
+            finish(message: nil)
+            return
+        }
+        if let messages {
+            conversationMessages = messages
+        }
+        guard !paused else { return }
+
+        let instruction = pendingResumeInstruction
+        pendingResumeInstruction = nil
+        continueTask(preset: preset, instruction: instruction)
+    }
+
+    private func continueTask(preset: ActivePreset, instruction: String?) {
         if conversationMessages.isEmpty, let pendingInitialInput {
-            sendInitialRequest(
-                preset: preset,
-                input: """
-                    \(pendingInitialInput)
-
-                    Additional instruction after pause:
-                    \(instruction)
-                    """)
+            var input = pendingInitialInput
+            if let instruction {
+                input += "\n\nAdditional instruction after pause:\n\(instruction)"
+            }
+            sendInitialRequest(preset: preset, input: input)
             return
         }
 
@@ -394,17 +442,35 @@ final class ComputerUseController {
         return false
     }
 
-    private func promptDialog(value: String) -> (prompt: String, approveAll: Bool)? {
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString(
-            "computerUse.dialog.title", value: "Computer Use",
-            comment: "Title for computer use prompt dialog")
-        alert.addButton(
-            withTitle: NSLocalizedString(
-                "button.perform", value: "Perform", comment: "Button title to perform a task"))
-        alert.addButton(
-            withTitle: NSLocalizedString(
-                "button.cancel", value: "Cancel", comment: "Button title to cancel an action"))
+    /// Pause (Return), Stop Task, or Cancel (Escape), which continues the task.
+    private func pauseDialog() -> ComputerUseDialogChoice {
+        let alert = controlAlert(
+            defaultButton: NSLocalizedString(
+                "button.pause", value: "Pause", comment: "Button title to pause computer use"),
+            withAbortButton: true)
+        alert.informativeText = NSLocalizedString(
+            "computerUse.pauseDialog.message",
+            value: "The task is paused while this dialog is open. Cancel continues it.",
+            comment:
+                "Message in the dialog shown when pressing the computer use shortcut during a task")
+
+        switch showDialog(alert) {
+        case .alertFirstButtonReturn: return .pause
+        case .alertSecondButtonReturn: return .abort
+        default: return .cancel
+        }
+    }
+
+    /// The task prompt: Perform (Return) or Cancel (Escape). When resuming: Resume (Return), Stop Task, or Cancel (Escape).
+    private func promptDialog(value: String, resuming: Bool = false) -> ComputerUseDialogChoice {
+        let alert = controlAlert(
+            defaultButton: resuming
+                ? NSLocalizedString(
+                    "button.resume", value: "Resume",
+                    comment: "Button title to resume paused computer use")
+                : NSLocalizedString(
+                    "button.perform", value: "Perform", comment: "Button title to perform a task"),
+            withAbortButton: resuming)
 
         let approveAllButton = NSButton(
             checkboxWithTitle: NSLocalizedString(
@@ -416,11 +482,34 @@ final class ComputerUseController {
             initialText: value, extraView: approveAllButton)
         alert.accessoryView = accessoryView
 
-        guard showDialog(alert, focusing: inputTextView) == .alertFirstButtonReturn else {
-            return nil
+        switch showDialog(alert, focusing: inputTextView) {
+        case .alertFirstButtonReturn:
+            return .proceed(prompt: inputTextView.string, approveAll: approveAllButton.state == .on)
+        case .alertSecondButtonReturn where resuming:
+            return .abort
+        default:
+            return .cancel
         }
+    }
 
-        return (inputTextView.string, approveAllButton.state == .on)
+    private func controlAlert(defaultButton: String, withAbortButton: Bool) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString(
+            "computerUse.dialog.title", value: "Computer Use",
+            comment: "Title for computer use prompt dialog")
+        alert.addButton(withTitle: defaultButton)
+        if withAbortButton {
+            alert.addButton(
+                withTitle: NSLocalizedString(
+                    "button.stopTask", value: "Stop Task",
+                    comment: "Button title to stop and end a computer use task"))
+        }
+        let cancelButton = alert.addButton(
+            withTitle: NSLocalizedString(
+                "button.cancel", value: "Cancel", comment: "Button title to cancel an action"))
+        // Set explicitly: NSAlert only maps Escape to a button titled exactly "Cancel", which translations may not be.
+        cancelButton.keyEquivalent = "\u{1b}"
+        return alert
     }
 }
 
@@ -722,6 +811,7 @@ extension ComputerUseController {
     private func sendChatRequest(messages: [[String: Any]], preset: ActivePreset) {
         let requestMessages = sanitizedMessagesForRequest(messages)
         conversationMessages = requestMessages
+        turnActive = true
 
         guard let computerTools else {
             fail(ComputerUseError.missingBundledResource("portable_computer_use_tools.json"))
@@ -838,6 +928,8 @@ extension ComputerUseController {
         switch result {
         case .failure(let error):
             if (error as NSError).code == NSURLErrorCancelled {
+                // Pausing cancels the request.
+                endTurn(preset: preset)
                 return
             }
             fail(error)
@@ -896,6 +988,7 @@ extension ComputerUseController {
         let toolCalls = assistantMessage.tool_calls ?? []
         guard !toolCalls.isEmpty else {
             if pauseRequested {
+                endTurn(messages: updatedMessages, preset: preset)
                 return
             }
             finish(message: assistantMessages.last)
@@ -913,7 +1006,7 @@ extension ComputerUseController {
 
         if pauseRequested {
             appendCancelledToolResults(for: toolCalls, to: &updatedMessages)
-            conversationMessages = updatedMessages
+            endTurn(messages: updatedMessages, preset: preset)
             return
         }
 
@@ -922,12 +1015,14 @@ extension ComputerUseController {
 
             do {
                 for index in toolCalls.indices {
+                    if self.cancelled {
+                        break
+                    }
                     if self.pauseRequested {
                         let remainingToolCalls = Array(toolCalls[index...])
                         self.appendCancelledToolResults(
                             for: remainingToolCalls, to: &updatedMessages)
-                        self.conversationMessages = updatedMessages
-                        return
+                        break
                     }
 
                     let toolCall = toolCalls[index]
@@ -939,15 +1034,7 @@ extension ComputerUseController {
                     ])
                     self.conversationMessages = updatedMessages
                 }
-                if self.cancelled {
-                    self.finish(message: nil)
-                    return
-                }
-                if self.pauseRequested {
-                    self.conversationMessages = updatedMessages
-                    return
-                }
-                self.sendScreenshot(messages: updatedMessages, preset: preset)
+                self.endTurn(messages: updatedMessages, preset: preset)
             } catch {
                 self.fail(error)
             }

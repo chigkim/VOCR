@@ -61,15 +61,14 @@ VOCR can communicate with any platform compatible with the OpenAI Chat Completio
 - **Ask AI (`Cmd + Shift + Control + A`):** Ask a question about the last scan or an image file in Finder.
 - **Explore with AI (`Cmd + Shift + Control + E`):** Analyzes the image to identify and describe different layout areas.
 - **Camera Capture (`Cmd + Shift + Control + C`):** Take a photo with your webcam and analyze it with AI.
-- **Start/Stop Computer Use (`Cmd + Shift + Control + U`):** Let AI control apps using mouse and keyboard commands to perform a task.
-- **Pause/Resume Computer Use (`Cmd + Control + P`):** Only available during computer use.
+- **Computer Use (`Cmd + Shift + Control + U`):** Let AI control apps using mouse and keyboard commands to perform a task. During a task, the same shortcut pauses it and offers Pause (Return), Stop Task, or Cancel (Escape), which continues the task. While paused, it offers Resume (Return) with an optional new instruction, Stop Task, or Cancel (Escape), which stays paused.
 - **Toggle Speak Assistant Message:** Command+Control+S (Only Available during Computer Use)
 
 To manage models and API keys, go to the **VOCR Menu > Presets > Preset Manager**.
 
 When the task is completed, the token usage and trace log will be copied to the clipboard.
 
-If you notice Computer Use enters a loop while attempting the same task, either cancel the task or pause and resume it with a different instruction.
+If you notice Computer Use enters a loop while attempting the same task, either stop the task or pause and resume it with a different instruction.
 
 ---
 
