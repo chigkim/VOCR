@@ -977,24 +977,6 @@ class MenuHandler: NSObject {
         relaunch()
     }
 
-    /// Starts a new instance of VOCR, then quits this one.
-    /// Without `createsNewApplicationInstance`, macOS only activates the running instance,
-    /// so VOCR would quit without coming back.
-    private func relaunch() {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(
-            at: Bundle.main.bundleURL, configuration: configuration
-        ) { _, error in
-            // Keep running if the new instance didn't start.
-            if let error {
-                log("Relaunch failed: \(error)")
-                return
-            }
-            DispatchQueue.main.async { NSApp.terminate(nil) }
-        }
-    }
-
     @objc func reset(_ sender: NSMenuItem) {
         let alert = NSAlert()
         alert.messageText = NSLocalizedString(

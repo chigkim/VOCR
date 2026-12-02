@@ -262,6 +262,39 @@ final class PermissionsManager {
         }
     }
 
+    // MARK: - Reset
+
+    /// Clears every privacy answer macOS has for VOCR (Accessibility, Screen Recording, Camera and
+    /// Automation), so macOS asks again. Notifications are not a privacy (TCC) service and keep their setting.
+    /// There is no public API for this; `tccutil` resets an unsandboxed app's own entries without
+    /// administrator rights. Calls `completion` on the main queue with whether the reset succeeded.
+    func resetAllPermissions(completion: @escaping (Bool) -> Void) {
+        guard let bundleID = Bundle.main.bundleIdentifier else {
+            completion(false)
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            process.arguments = ["reset", "All", bundleID]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = output
+            var succeeded = false
+            do {
+                try process.run()
+                let text = String(
+                    decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                succeeded = process.terminationStatus == 0
+                log("tccutil reset All exited with \(process.terminationStatus): \(text)")
+            } catch {
+                log("Could not run tccutil: \(error)")
+            }
+            DispatchQueue.main.async { completion(succeeded) }
+        }
+    }
+
     // MARK: - System Preferences
 
     func openSystemPreferences(for permission: Permission) {

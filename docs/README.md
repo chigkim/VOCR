@@ -114,7 +114,7 @@ Access the VOCR Menu with `Cmd + Control + Shift + S` to customize:
 
 - **"Nothing Found":** Ensure the **Screen Curtain** is turned OFF.
 - **No Speech during Navigation:** Ensure the **VoiceOver (Automation)** permission is granted in the Permissions window.
-- **Permission Issues:** If permissions are not being recognized after a macOS update, use the **Reset** option in the VOCR menu or run the reset script from the terminal:
+- **Permission Issues:** If permissions are not being recognized after a macOS update, choose **Reset All Permissions…** in the Permissions window (**Settings > Permissions…** in the VOCR menu). VOCR relaunches and asks for the permissions again. You can also run the reset script from the terminal:
   ```bash
   cd /path/to/vocr/folder
   ./reset_permissions.sh

@@ -2520,6 +2520,90 @@
         }
       }
     },
+    "button.resetAllPermissions" : {
+      "comment" : "Button in the permissions window to clear every permission macOS has for VOCR",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset All Permissions…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Berechtigungen zurücksetzen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restablecer todos los permisos…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Réinitialiser toutes les autorisations…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ripristina tutte le autorizzazioni…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべての権限をリセット…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모든 권한 재설정…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tilbakestill alle tillatelser…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zresetuj wszystkie uprawnienia…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Redefinir todas as permissões…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сбросить все разрешения…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Скинути всі дозволи…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重置所有权限…"
+          }
+        }
+      }
+    },
     "button.resetAndRelaunch" : {
       "comment" : "Button to reset settings and restart application",
       "extractionState" : "manual",
@@ -7051,6 +7135,174 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "重置？"
+          }
+        }
+      }
+    },
+    "dialog.resetPermissions.message" : {
+      "comment" : "Explains what resetting all permissions does",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VOCR will relaunch, and you will need to grant Accessibility, Screen Recording, VoiceOver control and Camera again. Notifications are not reset."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR wird neu gestartet, und Sie müssen Bedienungshilfen, Bildschirmaufnahme, VoiceOver-Steuerung und Kamera erneut erlauben. Mitteilungen werden nicht zurückgesetzt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR se reiniciará y tendrás que volver a conceder Accesibilidad, Grabación de pantalla, control de VoiceOver y Cámara. Las notificaciones no se restablecen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR va se relancer, et vous devrez accorder à nouveau Accessibilité, Enregistrement de l'écran, le contrôle de VoiceOver et Caméra. Les notifications ne sont pas réinitialisées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR verrà riavviato e dovrai concedere di nuovo Accessibilità, Registrazione Schermo, controllo di VoiceOver e Fotocamera. Le notifiche non vengono ripristinate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCRが再起動し、アクセシビリティ、画面収録、VoiceOverの制御、カメラをもう一度許可する必要があります。通知はリセットされません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR이 다시 실행되며, 손쉬운 사용, 화면 기록, VoiceOver 제어 및 카메라 권한을 다시 허용해야 합니다. 알림은 재설정되지 않습니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR starter på nytt, og du må gi tilgang til Tilgjengelighet, Skjermopptak, VoiceOver-kontroll og Kamera på nytt. Varslinger tilbakestilles ikke."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR uruchomi się ponownie i trzeba będzie ponownie przyznać uprawnienia Dostępność, Nagrywanie ekranu, sterowanie VoiceOver i Kamera. Powiadomienia nie są resetowane."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O VOCR será reiniciado e será necessário conceder novamente Acessibilidade, Gravação de Ecrã, controlo do VoiceOver e Câmera. As notificações não são redefinidas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR перезапустится, и вам нужно будет снова разрешить Универсальный доступ, Запись экрана, управление VoiceOver и Камеру. Уведомления не сбрасываются."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR перезапуститься, і вам потрібно буде знову надати дозволи Доступність, Запис екрана, керування VoiceOver і Камера. Сповіщення не скидаються."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR 将重新启动,你需要再次授予辅助功能、屏幕录制、VoiceOver 控制和相机权限。通知不会被重置。"
+          }
+        }
+      }
+    },
+    "dialog.resetPermissions.title" : {
+      "comment" : "Title for the dialog that confirms resetting all permissions",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset all permissions for VOCR?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle Berechtigungen für VOCR zurücksetzen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "¿Restablecer todos los permisos de VOCR?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Réinitialiser toutes les autorisations de VOCR ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ripristinare tutte le autorizzazioni di VOCR?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCRのすべての権限をリセットしますか?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VOCR의 모든 권한을 재설정하시겠습니까?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vil du tilbakestille alle tillatelser for VOCR?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zresetować wszystkie uprawnienia VOCR?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Redefinir todas as permissões do VOCR?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сбросить все разрешения VOCR?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Скинути всі дозволи VOCR?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要重置 VOCR 的所有权限吗?"
           }
         }
       }
@@ -12931,6 +13183,174 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "更新"
+          }
+        }
+      }
+    },
+    "message.permissions_reset" : {
+      "comment" : "Speech after all permissions are reset, before VOCR relaunches",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissions reset. Relaunching VOCR."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Berechtigungen zurückgesetzt. VOCR wird neu gestartet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permisos restablecidos. Reiniciando VOCR."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autorisations réinitialisées. Relance de VOCR."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autorizzazioni ripristinate. Riavvio di VOCR."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "権限をリセットしました。VOCRを再起動します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "권한이 재설정되었습니다. VOCR을 다시 실행합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tillatelsene er tilbakestilt. Starter VOCR på nytt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Uprawnienia zresetowane. Ponowne uruchamianie VOCR."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permissões redefinidas. A reiniciar o VOCR."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешения сброшены. Перезапуск VOCR."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Дозволи скинуто. Перезапуск VOCR."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "权限已重置。正在重新启动 VOCR。"
+          }
+        }
+      }
+    },
+    "message.permissions_reset_failed" : {
+      "comment" : "Speech when resetting all permissions fails",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not reset the permissions."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Berechtigungen konnten nicht zurückgesetzt werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No se pudieron restablecer los permisos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Impossible de réinitialiser les autorisations."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Impossibile ripristinare le autorizzazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "権限をリセットできませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "권한을 재설정할 수 없습니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kunne ikke tilbakestille tillatelsene."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nie można zresetować uprawnień."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Não foi possível redefinir as permissões."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не удалось сбросить разрешения."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не вдалося скинути дозволи."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法重置权限。"
           }
         }
       }

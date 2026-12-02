@@ -14,6 +14,7 @@ final class PermissionsViewController: NSViewController {
     private let headerLabel = NSTextField()
     private let scrollView = NSScrollView()
     private let tableView = NSTableView()
+    private let resetButton = NSButton()
 
     // Data
     private var permissions: [PermissionsManager.Permission] = [
@@ -114,6 +115,16 @@ final class PermissionsViewController: NSViewController {
         scrollView.hasHorizontalScroller = false
         view.addSubview(scrollView)
 
+        resetButton.title = NSLocalizedString(
+            "button.resetAllPermissions", value: "Reset All Permissions…",
+            comment: "Button in the permissions window to clear every permission macOS has for VOCR"
+        )
+        resetButton.bezelStyle = .rounded
+        resetButton.target = self
+        resetButton.action = #selector(resetAllPermissions(_:))
+        resetButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(resetButton)
+
         // Layout constraints
         NSLayoutConstraint.activate([
             // Instruction text at top
@@ -126,7 +137,12 @@ final class PermissionsViewController: NSViewController {
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             scrollView.heightAnchor.constraint(equalToConstant: 150),
-            scrollView.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -20),
+
+            // Reset button below the table
+            resetButton.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 12),
+            resetButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            resetButton.bottomAnchor.constraint(
+                lessThanOrEqualTo: view.bottomAnchor, constant: -20),
         ])
     }
 
@@ -250,6 +266,49 @@ final class PermissionsViewController: NSViewController {
             return NSLocalizedString(
                 "button.permission.opensystemprefs", value: "Open System Settings",
                 comment: "Button text to open system settings")
+        }
+    }
+
+    /// Clears every permission macOS has for VOCR, then relaunches: a running process keeps its
+    /// Accessibility trust until it quits. The new copy opens this window, because required permissions are missing.
+    @objc private func resetAllPermissions(_ sender: NSButton) {
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString(
+            "dialog.resetPermissions.title", value: "Reset all permissions for VOCR?",
+            comment: "Title for the dialog that confirms resetting all permissions")
+        alert.informativeText = NSLocalizedString(
+            "dialog.resetPermissions.message",
+            value:
+                "VOCR will relaunch, and you will need to grant Accessibility, Screen Recording, VoiceOver control and Camera again. Notifications are not reset.",
+            comment: "Explains what resetting all permissions does")
+        alert.alertStyle = .warning
+        alert.addButton(
+            withTitle: NSLocalizedString(
+                "button.resetAndRelaunch", value: "Reset and Relaunch",
+                comment: "Button to reset settings and restart application"))
+        alert.addButton(
+            withTitle: NSLocalizedString(
+                "button.cancel", value: "Cancel", comment: "Button to cancel an action"))
+        alert.buttons.first?.hasDestructiveAction = true
+        alert.buttons.first?.keyEquivalent = "\r"
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        PermissionsManager.shared.resetAllPermissions { succeeded in
+            // The synthesizer, because speech through VoiceOver needs the Automation permission that was just cleared.
+            guard succeeded else {
+                Accessibility.speakWithSynthesizer(
+                    NSLocalizedString(
+                        "message.permissions_reset_failed",
+                        value: "Could not reset the permissions.",
+                        comment: "Speech when resetting all permissions fails"))
+                return
+            }
+            Accessibility.speakWithSynthesizer(
+                NSLocalizedString(
+                    "message.permissions_reset", value: "Permissions reset. Relaunching VOCR.",
+                    comment: "Speech after all permissions are reset, before VOCR relaunches"),
+                completion: relaunch)
         }
     }
 
